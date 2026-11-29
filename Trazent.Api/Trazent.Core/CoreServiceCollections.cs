@@ -22,6 +22,7 @@ public static class CoreServiceCollections
     {
         services.AddScoped<IAppDbContext, AppDbContext>();
         services.AddScoped<ICoreUnitRepositories, CoreUnitRepositories>();
+        services.AddScoped<IAuthRepository, AuthRepository>();
         services.AddScoped<ICompaniesRepository, CompaniesRepository>();
         services.AddScoped<IUsersRepository, UsersRepository>();
         services.AddScoped<ISitesRepository, SitesRepository>();
@@ -34,5 +35,6 @@ public static class CoreServiceCollections
         services.AddScoped<IUsersServices, UsersServices>();
         services.AddScoped<ISitesServices, SitesServices>();
         services.AddScoped<IContractorsServices, ContractorsServices>();
+        services.AddScoped<IAuthServices, AuthServices>();
     }
 }

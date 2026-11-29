@@ -21,6 +21,8 @@ namespace Trazent.Infraestructure.Common.Entities
         public string SecurityStamp { get; set; }
         public string ConcurrencyStamp { get; set; }
         public string? PhoneNumber { get; set; }
+        public string? Specialty { get; set; }
+        public bool MustChangePassword { get; set; }
         public string? LockoutEnd { get; set; }
         public int AccessFailedCount { get; set; }
         public DateTime CreatedAt { get; set; }

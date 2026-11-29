@@ -17,7 +17,12 @@ public class ContractorsRepository : IContractorsRepository
         _transaction = transaction;
     }
 
-    public async Task<Contractors?> CreateContractorAsync(Contractors contractor, string passwordHash, string securityStamp, string concurrencyStamp)
+    public async Task<Contractors?> CreateContractorAsync(
+        Contractors contractor,
+        string passwordHash,
+        string securityStamp,
+        string concurrencyStamp,
+        bool mustChangePassword = false)
     {
         EnsureConnection();
         const string sql = "create_contractor";
@@ -36,6 +41,7 @@ public class ContractorsRepository : IContractorsRepository
         command.Parameters.AddWithValue("p_concurrency_stamp", concurrencyStamp);
         command.Parameters.AddWithValue("p_phone", (object?)contractor.Phone ?? DBNull.Value);
         command.Parameters.AddWithValue("p_specialty", (object?)contractor.Speciality ?? DBNull.Value);
+        command.Parameters.AddWithValue("p_must_change_password", mustChangePassword);
 
         Guid contractorId;
 

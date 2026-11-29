@@ -5,6 +5,7 @@ using GraphQL.AspNet.Interfaces.Controllers;
 using Microsoft.AspNetCore.Authentication;
 using Trazent.Api.DataAccess;
 using Trazent.Infraestructure.Models;
+using TrazentErrorCodes = Trazent.Infraestructure.Common.Constants.ErrorCodes;
 using static GraphQL.AspNet.Constants;
 
 namespace Trazent.Api.Controllers
@@ -21,6 +22,9 @@ namespace Trazent.Api.Controllers
 
             public IGraphActionResult ValidateInputModel(Func<IGraphActionResult> func)
             {
+                if (MustChangePassword)
+                    return Error(TrazentErrorCodes.Forbidden, TrazentErrorCodes.Forbidden);
+
                 if (!ModelState.IsValid)
                     return BadRequest(ModelState);
 
@@ -29,6 +33,9 @@ namespace Trazent.Api.Controllers
 
             public async Task<IGraphActionResult> ValidateInputModel(Func<Task<IGraphActionResult>> func)
             {
+                if (MustChangePassword)
+                    return Error(TrazentErrorCodes.Forbidden, TrazentErrorCodes.Forbidden);
+
                 if (!ModelState.IsValid)
                     return BadRequest(ModelState);
 
@@ -79,6 +86,10 @@ namespace Trazent.Api.Controllers
 
             return await ValidateInputModel(func);
         }
+
+        protected bool MustChangePassword =>
+            bool.TryParse(HttpContext?.User?.FindFirst("must_change_password")?.Value, out var required)
+            && required;
 
 
         public IGraphActionResult Resolve<T>(IResult<T> result) where T : class

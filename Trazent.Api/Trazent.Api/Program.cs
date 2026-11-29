@@ -1,4 +1,8 @@
+using System.Security.Claims;
+using System.Text;
 using GraphQL.AspNet.Configuration;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.IdentityModel.Tokens;
 using Trazent.Api.DataAccess;
 using Trazent.Api.GraphQL.Mapping;
 using Trazent.Core.Infraestructure.Services;
@@ -11,8 +15,42 @@ System.AppContext.SetSwitch(
 
 var builder = WebApplication.CreateBuilder(args);
 
+var authSettings = builder.Configuration.GetSection("Auth").Get<AuthSettings>()
+    ?? new AuthSettings();
+var signingKeyBytes = Encoding.UTF8.GetBytes(authSettings.SigningKey);
+
+if (signingKeyBytes.Length < 32)
+    throw new InvalidOperationException(
+        "Configure Auth:SigningKey with at least 32 bytes using a secret store or environment variable.");
+
+if (authSettings.AccessTokenMinutes <= 0
+    || authSettings.RefreshTokenDays <= 0
+    || authSettings.MaxFailedAttempts <= 0
+    || authSettings.LockoutMinutes <= 0)
+    throw new InvalidOperationException("Auth token and lockout durations must be greater than zero.");
+
 builder.Services.AddSingleton<IDatabaseConnection, DatabaseConnection>();
 builder.Services.RegisterCoreServices();
+builder.Services.Configure<AuthSettings>(builder.Configuration.GetSection("Auth"));
+builder.Services
+    .AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
+    .AddJwtBearer(options =>
+    {
+        options.TokenValidationParameters = new TokenValidationParameters
+        {
+            ValidateIssuer = true,
+            ValidIssuer = authSettings.Issuer,
+            ValidateAudience = true,
+            ValidAudience = authSettings.Audience,
+            ValidateIssuerSigningKey = true,
+            IssuerSigningKey = new SymmetricSecurityKey(signingKeyBytes),
+            ValidateLifetime = true,
+            ClockSkew = TimeSpan.FromSeconds(30),
+            NameClaimType = ClaimTypes.Name,
+            RoleClaimType = ClaimTypes.Role
+        };
+    });
+builder.Services.AddAuthorization();
 builder.Services.AddAutoMapper(configuration =>
     configuration.AddMaps(typeof(CompaniesMappingProfile).Assembly));
 builder.Services.AddCors(options =>
@@ -44,15 +82,14 @@ if (app.Environment.IsDevelopment())
 
 app.UseCors();
 
-app.UseGraphQLGraphiQL("/ui/playground");
-
-app.UseHttpsRedirection();
-
 app.UseForwardedHeaders();
-
-app.UseGraphQL();
-
+app.UseHttpsRedirection();
+app.UseAuthentication();
 app.UseAuthorization();
+
+if (app.Environment.IsDevelopment())
+    app.UseGraphQLGraphiQL("/ui/playground");
+app.UseGraphQL();
 
 app.MapControllers();
 

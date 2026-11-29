@@ -1,9 +1,10 @@
 ﻿using AutoMapper;
 using GraphQL.AspNet.Attributes;
 using GraphQL.AspNet.Interfaces.Controllers;
-using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Authorization;
 using Trazent.Api.GraphQL.Types.UsersType;
 using Trazent.Core.Infraestructure.Services;
+using Trazent.Infraestructure.Common.Constants;
 using Trazent.Infraestructure.Common.Entities;
 using Trazent.Infraestructure.Common.Enums;
 using Trazent.Infraestructure.Common.Extensions;
@@ -11,6 +12,7 @@ using Trazent.Infraestructure.Common.Extensions;
     namespace Trazent.Api.Controllers
     {
         [GraphRoute("users")]
+        [Authorize(Roles = "0")]
         public class UsersController : AppControllerBase
         {
             private readonly IUsersServices _services;
@@ -21,16 +23,25 @@ using Trazent.Infraestructure.Common.Extensions;
             }
 
 
-        [Mutation("createUser", typeof(UsersType))]
-        public Task<IGraphActionResult> CreateUserAsync(UsersInputType user) =>
-            ValidateInputModel(() =>
-            {
-                var model = Mapper.Map<Users>(user);
+        [Mutation("createUser", typeof(UserCreationResultType))]
+        public Task<IGraphActionResult> CreateUser(CreateUserInput input)
+        {
+            if (!Guid.TryParse(HttpContext?.User?.FindFirst("company_id")?.Value, out var companyId))
+                return Task.FromResult(Error(ErrorCodes.Unauthenticated, ErrorCodes.Unauthenticated));
 
-                return _services
-                    .CreateUserAsync(model)
-                    .MapAsync(Resolve);
-            });
+            var user = new Users
+            {
+                Company = new Companies { Id = companyId },
+                FullName = input.FullName.Trim(),
+                Role = (RoleTypeEnum)input.Role,
+                Username = input.Email.Trim(),
+                Email = input.Email.Trim(),
+                PhoneNumber = input.PhoneNumber?.Trim(),
+                Specialty = input.Specialty?.Trim()
+            };
+
+            return ValidateInputModel(() => _services.CreateUserAsync(user).MapAsync(Resolve));
+        }
 
         [Mutation("updateUser", typeof(UsersType))]
         public Task<IGraphActionResult> UpdateUserAsync(UsersInputType user) =>

@@ -38,13 +38,15 @@ namespace Trazent.Core.Implementations.Repositories
 
             command.Parameters.AddWithValue("p_company_id", user.Company.Id);
             command.Parameters.AddWithValue("p_full_name", user.FullName);
-            command.Parameters.AddWithValue("p_role", (RoleTypeEnum)(short)user.Role);
+            command.Parameters.AddWithValue("p_role", (short)user.Role);
             command.Parameters.AddWithValue("p_email", user.Email);
             command.Parameters.AddWithValue("p_user_name", user.Username);
             command.Parameters.AddWithValue("p_password_hash", user.PasswordHash);
-            command.Parameters.AddWithValue("p_concurrency_stamp", user.ConcurrencyStamp);
+            command.Parameters.AddWithValue("p_security_stamp", user.SecurityStamp);
+            command.Parameters.AddWithValue("p_concurrency_stamp", (object?)user.ConcurrencyStamp ?? DBNull.Value );
             command.Parameters.AddWithValue("p_phone_number",
                 (object?)user.PhoneNumber ?? DBNull.Value);
+            command.Parameters.AddWithValue("p_must_change_password", user.MustChangePassword);
 
             var result = await command.ExecuteScalarAsync();
 

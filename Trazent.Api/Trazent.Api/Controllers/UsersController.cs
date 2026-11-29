@@ -30,9 +30,7 @@ public sealed class UsersController : AppControllerBase
         if (!TryGetCompanyId(out var companyId))
             return Task.FromResult(Error(ErrorCodes.Unauthenticated, ErrorCodes.Unauthenticated));
 
-        if (input.Role == RoleTypeEnum.CONTRACTOR)
-            return Task.FromResult(Error(ErrorCodes.BadUserInput, ErrorCodes.BadUserInput));
-
+        // The service creates a contractor using create_contractor when the assigned role is CONTRACTOR.
         var user = new Users
         {
             Company = new Companies { Id = companyId },

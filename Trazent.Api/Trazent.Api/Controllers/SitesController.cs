@@ -28,7 +28,10 @@ public sealed class SitesController : AppControllerBase
         if (!TryGetCompanyId(out var companyId))
             return Task.FromResult(Error(ErrorCodes.Unauthenticated, ErrorCodes.Unauthenticated));
 
-        if (User.IsInRole("0"))
+        //// <summary>
+        ///  Administrators and supervisors can view all active sites, while contractors can only view the sites assigned to them.
+        ///  </summary>
+        if (!User.IsInRole("2"))
             return ValidateInputModel(() => _services.GetSitesByCompanyAsync(companyId, true).MapAsync(Resolve));
 
         if (!TryGetUserId(out var userId))

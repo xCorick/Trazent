@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.IdentityModel.Tokens;
 using Trazent.Api.DataAccess;
 using Trazent.Api.GraphQL.Mapping;
+using Trazent.Api.Middleware;
 using Trazent.Core.Infraestructure.Services;
 using Trazent.Core;
 using AutoMapper;
@@ -29,7 +30,16 @@ if (authSettings.AccessTokenMinutes <= 0
     || authSettings.LockoutMinutes <= 0)
     throw new InvalidOperationException("Auth token and lockout durations must be greater than zero.");
 
-builder.Services.AddSingleton<IDatabaseConnection, DatabaseConnection>();
+// Company catalog (P-10: configuration). Each company has its own database
+var tenantCatalog = new TenantCatalog(builder.Configuration);
+if (tenantCatalog.Count == 0)
+    throw new InvalidOperationException(
+        "Configure at least one company in Tenants:<code>:ConnectionString "
+        + "(user-secrets locally, Tenants__<code>__ConnectionString on Render).");
+
+builder.Services.AddSingleton(tenantCatalog);
+builder.Services.AddScoped<ITenantContext, TenantContext>();
+builder.Services.AddScoped<IDatabaseConnection, DatabaseConnection>();
 builder.Services.RegisterCoreServices();
 builder.Services.Configure<AuthSettings>(builder.Configuration.GetSection("Auth"));
 builder.Services
@@ -85,10 +95,19 @@ app.UseCors();
 app.UseForwardedHeaders();
 app.UseHttpsRedirection();
 app.UseAuthentication();
+app.UseMiddleware<TenantResolutionMiddleware>();
 app.UseAuthorization();
 
 if (app.Environment.IsDevelopment())
-    app.UseGraphQLGraphiQL("/ui/playground");
+    // X-Company-Code would be rejected by the company middleware. Starts with the first company in the catalog.
+    app.UseGraphQLGraphiQL("/ui/playground", new GraphQL.Server.Ui.GraphiQL.GraphiQLOptions
+    {
+        GraphQLEndPoint = "/graphql",
+        Headers = new Dictionary<string, string>
+        {
+            [TenantResolutionMiddleware.HeaderName] = tenantCatalog.Codes.Order(StringComparer.Ordinal).First()
+        }
+    });
 app.UseGraphQL();
 
 app.MapControllers();

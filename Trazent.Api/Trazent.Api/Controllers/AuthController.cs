@@ -11,7 +11,6 @@ using Trazent.Infraestructure.Models;
 
 namespace Trazent.Api.Controllers;
 
-[Authorize]
 [GraphRoute("auth")]
 public sealed class AuthController : AppControllerBase
 {
@@ -26,7 +25,7 @@ public sealed class AuthController : AppControllerBase
     [Mutation("login", typeof(AuthSessionType))]
     public Task<IGraphActionResult> Login(LoginInput input) =>
         _services
-            .LoginAsync(input.Email, input.Password)
+            .LoginAsync(input.Email, input.Password, input.CompanyCode)
             .MapAsync(Resolve);
 
     [AllowAnonymous]
@@ -36,6 +35,7 @@ public sealed class AuthController : AppControllerBase
             .RefreshAsync(refreshToken)
             .MapAsync(Resolve);
 
+    [Authorize]
     [Mutation("logout", typeof(bool))]
     public Task<IGraphActionResult> Logout()
     {
@@ -43,6 +43,7 @@ public sealed class AuthController : AppControllerBase
         return _services.LogoutAsync(refreshTokenHash, MustChangePassword).MapAsync(ResolveBoolean);
     }
 
+    [Authorize]
     [Mutation("logoutAll", typeof(bool))]
     public Task<IGraphActionResult> LogoutAll()
     {
@@ -50,6 +51,7 @@ public sealed class AuthController : AppControllerBase
         return _services.LogoutAllAsync(userId, MustChangePassword).MapAsync(ResolveBoolean);
     }
 
+    [Authorize]
     [Mutation("changePassword", typeof(bool))]
     public Task<IGraphActionResult> ChangePassword(ChangePasswordInput input)
     {

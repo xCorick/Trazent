@@ -21,13 +21,9 @@ public sealed class CompaniesController : AppControllerBase
         _services = services;
     }
 
-    [Mutation("createCompany", typeof(CompaniesType))]
-    public Task<IGraphActionResult> CreateCompany(CompaniesInputType company) =>
-        ValidateInputModel(() =>
-        {
-            var model = Mapper.Map<Companies>(company);
-            return _services.CreateCompanyAsync(model).MapAsync(Resolve);
-        });
+    /// <summary>
+    /// Company creation was not implemented because these records are managed manually.
+    /// </summary>
 
     [Query("mine", typeof(CompaniesType))]
     public Task<IGraphActionResult> Mine() =>

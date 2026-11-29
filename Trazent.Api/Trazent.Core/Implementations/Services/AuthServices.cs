@@ -19,19 +19,29 @@ public sealed class AuthServices : IAuthServices
 {
     private readonly IAppDbContext _dbContext;
     private readonly IAuthRepository _repository;
+    private readonly ITenantContext _tenant;
     private readonly AuthSettings _settings;
     private readonly PasswordHasher<Users> _passwordHasher = new();
 
-    public AuthServices(IAppDbContext dbContext, IAuthRepository repository, IOptions<AuthSettings> settings)
+    public AuthServices(
+        IAppDbContext dbContext,
+        IAuthRepository repository,
+        ITenantContext tenant,
+        IOptions<AuthSettings> settings)
     {
         _dbContext = dbContext;
         _repository = repository;
+        _tenant = tenant;
         _settings = settings.Value;
     }
 
-    public async Task<IResult<AuthSession>> LoginAsync(string email, string password)
+    public async Task<IResult<AuthSession>> LoginAsync(string email, string password, string companyCode)
     {
         if (string.IsNullOrWhiteSpace(email) || string.IsNullOrEmpty(password))
+            return Failure<AuthSession>(ErrorCodes.BadUserInput);
+
+        if (string.IsNullOrWhiteSpace(companyCode)
+            || !string.Equals(companyCode.Trim(), _tenant.CompanyCode, StringComparison.Ordinal))
             return Failure<AuthSession>(ErrorCodes.BadUserInput);
 
         var repository = await GetRepositoryAsync();
@@ -198,6 +208,8 @@ public sealed class AuthServices : IAuthServices
             new Claim(JwtRegisteredClaimNames.Sub, userId),
             new Claim("user_id", userId),
             new Claim("company_id", user.Company.Id.ToString()),
+            new Claim(TenantClaimTypes.CompanyCode, _tenant.CompanyCode
+                ?? throw new InvalidOperationException("No company resolved for this request.")),
             new Claim("role", role),
             new Claim(ClaimTypes.Role, role),
             new Claim(ClaimTypes.NameIdentifier, userId),

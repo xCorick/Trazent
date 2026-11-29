@@ -54,46 +54,54 @@ namespace Trazent.Core.Implementations.Repositories
         }
         #endregion
         #region GetUserById
-        public async Task<Users?> GetUserById(Guid id)
+        public async Task<Users?> GetUserById(Guid id, Guid? companyId = null)
         {
             if (_connection == null)
                 throw new InvalidOperationException("Connection not intitialized.");
 
             const string sql = "get_user_by_id";
 
-            Users? user = new()
-            {
-                Id = default
-            };
+            Users? user = null;
 
-            using var command = new NpgsqlCommand(sql, _connection)
+            await using var command = new NpgsqlCommand(sql, _connection, _transaction)
             {
                 CommandType = CommandType.StoredProcedure
             };
 
-            command.Parameters.AddWithValue("id", id);
+            command.Parameters.AddWithValue("p_id", id);
+            command.Parameters.AddWithValue("p_company_id", (object?)companyId ?? DBNull.Value);
             
-            var reader = await command.ExecuteReaderAsync();
+            await using var reader = await command.ExecuteReaderAsync();
 
-            while(await reader.ReadAsync())
+            if (await reader.ReadAsync())
             {
-                user.Id = reader.GetGuid("id");
-                user.Company.Id = reader.GetGuid(reader.GetOrdinal("company_id"));
-                user.FullName = reader.GetString(reader.GetOrdinal("full_name"));
-                user.Role = (RoleTypeEnum)reader.GetInt16(reader.GetOrdinal("role"));
-                user.Status = (StatusTypeEnum)reader.GetInt16(reader.GetOrdinal("status"));
-                user.IsActive = reader.GetBoolean(reader.GetOrdinal("is_active"));
-                user.Username = reader.GetString(reader.GetOrdinal("full_name"));
-                user.SecurityStamp = reader.GetString(reader.GetOrdinal("SecurityStamp"));
-                user.ConcurrencyStamp = reader.GetString(reader.GetOrdinal("concurrency_stamp"));
-                user.PhoneNumber = reader.GetString(reader.GetOrdinal("phone_number"));
-                user.CreatedAt = reader.GetDateTime(reader.GetOrdinal("created_at"));
-                user.LockoutEnd = reader.GetString(reader.GetOrdinal("lockout_end"));
-                user.UpdatedAt = reader.IsDBNull(reader.GetOrdinal("updated_at"))
-                     ? null
-                     : reader.GetDateTime(reader.GetOrdinal("updated_at"));
+                user = new Users
+                {
+                    Id = reader.GetGuid(reader.GetOrdinal("user_id")),
+                    Company = new Companies { Id = reader.GetGuid(reader.GetOrdinal("company_id")) },
+                    FullName = reader.GetString(reader.GetOrdinal("full_name")),
+                    Role = (RoleTypeEnum)reader.GetInt16(reader.GetOrdinal("user_role")),
+                    Status = (StatusTypeEnum)reader.GetInt16(reader.GetOrdinal("user_status")),
+                    Username = reader.GetString(reader.GetOrdinal("user_name")),
+                    Email = reader.GetString(reader.GetOrdinal("email")),
+                    SecurityStamp = reader.GetString(reader.GetOrdinal("security_stamp")),
+                    PhoneNumber = reader.IsDBNull(reader.GetOrdinal("phone_number"))
+                        ? null
+                        : reader.GetString(reader.GetOrdinal("phone_number")),
+                    Specialty = reader.IsDBNull(reader.GetOrdinal("specialty"))
+                        ? null
+                        : reader.GetString(reader.GetOrdinal("specialty")),
+                    IsActive = (StatusTypeEnum)reader.GetInt16(reader.GetOrdinal("user_status")) == StatusTypeEnum.ACTIVE,
+                    CreatedAt = reader.GetDateTime(reader.GetOrdinal("created_at")),
+                    LockoutEnd = reader.IsDBNull(reader.GetOrdinal("lockout_end"))
+                        ? null
+                        : reader.GetDateTime(reader.GetOrdinal("lockout_end")).ToString("O"),
+                    UpdatedAt = reader.IsDBNull(reader.GetOrdinal("updated_at"))
+                        ? null
+                        : reader.GetDateTime(reader.GetOrdinal("updated_at"))
+                };
             }
-            return user.Id != default ? user : null;
+            return user;
         }
         #endregion
         #region GetUserByCompany
@@ -104,7 +112,7 @@ namespace Trazent.Core.Implementations.Repositories
 
             const string sql = "get_users_by_company";
 
-            var data = new List<Users?>();
+            var data = new List<Users>();
 
             using var command = new NpgsqlCommand(sql, _connection)
             {
@@ -122,9 +130,11 @@ namespace Trazent.Core.Implementations.Repositories
                 data.Add(new Users
                 {
                     Id = reader.GetGuid(reader.GetOrdinal("user_id")),
+                    Company = new Companies { Id = companyId },
                     FullName = reader.GetString(reader.GetOrdinal("full_name")),
                     Role = (RoleTypeEnum)reader.GetInt16(reader.GetOrdinal("user_role")),
                     Status = (StatusTypeEnum)reader.GetInt16(reader.GetOrdinal("user_status")),
+                    IsActive = (StatusTypeEnum)reader.GetInt16(reader.GetOrdinal("user_status")) == StatusTypeEnum.ACTIVE,
                     Username = reader.GetString(reader.GetOrdinal("user_name")),
                     Email = reader.GetString(reader.GetOrdinal("email")),
 
@@ -132,10 +142,15 @@ namespace Trazent.Core.Implementations.Repositories
                         ? null
                         : reader.GetString(reader.GetOrdinal("phone_number")),
 
+                    Specialty = reader.IsDBNull(reader.GetOrdinal("specialty"))
+                        ? null
+                        : reader.GetString(reader.GetOrdinal("specialty")),
+
                     LockoutEnd = reader.IsDBNull(reader.GetOrdinal("lockout_end"))
                         ? null
-                        : reader.GetString(reader.GetOrdinal("lockout_end")),
+                        : reader.GetDateTime(reader.GetOrdinal("lockout_end")).ToString("O"),
 
+                    AccessFailedCount = reader.GetInt32(reader.GetOrdinal("access_failed_count")),
                     CreatedAt = reader.GetDateTime(reader.GetOrdinal("created_at")),
 
                     UpdatedAt = reader.IsDBNull(reader.GetOrdinal("updated_at"))
@@ -148,7 +163,7 @@ namespace Trazent.Core.Implementations.Repositories
         }
         #endregion
         #region UpdateUserByIdAsync
-        public async Task UpdateUserByIdAsync(Users user)
+        public async Task<bool> UpdateUserByIdAsync(Users user)
         {
             if (_connection == null)
                 throw new InvalidOperationException("Connection not initializaed.");
@@ -161,11 +176,17 @@ namespace Trazent.Core.Implementations.Repositories
             };
 
             command.Parameters.AddWithValue("p_id", user.Id);
-            command.Parameters.AddWithValue("p_comany_id", user.Company.Id);
+            command.Parameters.AddWithValue("p_company_id", user.Company.Id);
             command.Parameters.AddWithValue("p_full_name", user.FullName);
+            command.Parameters.AddWithValue("p_email", user.Email);
+            command.Parameters.AddWithValue("p_user_name", user.Username);
+            command.Parameters.AddWithValue("p_role", (short)user.Role);
+            command.Parameters.AddWithValue("p_status", (short)user.Status);
             command.Parameters.AddWithValue("p_phone_number", (object?)user.PhoneNumber ?? DBNull.Value);
+            command.Parameters.AddWithValue("p_specialty", (object?)user.Specialty ?? DBNull.Value);
 
-            await command.ExecuteNonQueryAsync();
+            var result = await command.ExecuteScalarAsync();
+            return result is not null and not DBNull;
         }
         #endregion
         #region ChangeIsActiveAsync

@@ -1,3 +1,4 @@
+
 using Trazent.Infraestructure.Common.Enums;
 
 namespace Trazent.Api.GraphQL.Types.CompaniesType

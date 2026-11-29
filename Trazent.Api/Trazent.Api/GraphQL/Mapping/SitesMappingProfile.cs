@@ -9,9 +9,6 @@ namespace Trazent.Api.GraphQL.Mapping
         public SitesMappingProfile()
         {
             CreateMap<Sites, SitesType>();
-            CreateMap<SitesInputType, Sites>()
-                .ForMember(destination => destination.Company,
-                    options => options.MapFrom(source => new Companies { Id = source.CompanyId }));
             CreateMap<SiteAssignments, SiteAssignmentType>()
                 .ForMember(destination => destination.SiteId,
                     options => options.MapFrom(source => source.Site.Id))

@@ -10,7 +10,7 @@ namespace Trazent.Core.Infraestructure.Services
     public interface IUsersServices
     {
         Task<IResult<UserCreationResult>> CreateUserAsync(Users user);
-        Task<IResult<Users>> GetUserById(Guid id);
+        Task<IResult<Users>> GetUserById(Guid id, Guid? companyId = null);
         Task<IResult<List<Users>>> GetUsersByCompany(Guid companyId, RoleTypeEnum? role = null,StatusTypeEnum? status = null);
         Task<IResult<Users>> UpdateUserByIdAsync(Users user);
         Task<IResult<Users>> ChangeIsActiveAsync( Guid userId, Guid companyId, StatusTypeEnum status);

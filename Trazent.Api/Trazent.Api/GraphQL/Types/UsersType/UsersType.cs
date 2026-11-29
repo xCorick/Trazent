@@ -3,7 +3,7 @@ using Trazent.Infraestructure.Common.Enums;
 
 namespace Trazent.Api.GraphQL.Types.UsersType
 {
-    [GraphType("usersType")]
+    [GraphType("User")]
     public class UsersType
     {
         public Guid Id { get; set; }
@@ -15,8 +15,7 @@ namespace Trazent.Api.GraphQL.Types.UsersType
         public string Username { get; set; }
         public string Email { get; set; }
         public string? PhoneNumber { get; set; }
-        public string? LockoutEnd { get; set; }
-        public int AccessFailedCount { get; set; }
+        public string? Specialty { get; set; }
         public DateTime CreatedAt { get; set; }
         public DateTime? UpdatedAt { get; set; }
     }

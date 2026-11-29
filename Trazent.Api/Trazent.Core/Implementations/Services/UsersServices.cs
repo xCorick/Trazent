@@ -116,7 +116,7 @@ namespace Trazent.Core.Implementations.Services
             Result.Failed<T>(new Error(code, code));
         #endregion
         #region GetUserById
-        public async Task<IResult<Users>> GetUserById(Guid id)
+        public async Task<IResult<Users>> GetUserById(Guid id, Guid? companyId = null)
         {
             try
             {
@@ -127,7 +127,7 @@ namespace Trazent.Core.Implementations.Services
                     _dbContext.Transaction);
 
                 return await _coreUnitRepositories.UsersRepository
-                    .GetUserById(id)
+                    .GetUserById(id, companyId)
                     .MapAsync(Result.Success);
             }
             catch (ApiException ex)
@@ -171,17 +171,25 @@ namespace Trazent.Core.Implementations.Services
                     _dbContext.Connection,
                     _dbContext.Transaction);
 
+                var updated = false;
                 await _dbContext.ExecuteInTransactionAsync(async () => 
                 {
                     _coreUnitRepositories.SetConnection(
                         _dbContext.Connection,
                         _dbContext.Transaction);
 
-                    await _coreUnitRepositories.UsersRepository
+                    updated = await _coreUnitRepositories.UsersRepository
                         .UpdateUserByIdAsync(user);
                 });
 
+                if (!updated)
+                    return Failure<Users>(ErrorCodes.NotFound);
+
                 return Result.Success(user);
+            }
+            catch (PostgresException ex) when (ex.SqlState == PostgresErrorCodes.UniqueViolation)
+            {
+                return Failure<Users>(ErrorCodes.Conflict);
             }
             catch (ApiException ex)
             {
@@ -201,22 +209,27 @@ namespace Trazent.Core.Implementations.Services
                     _dbContext.Transaction);
 
                 Users? user = await _coreUnitRepositories.UsersRepository
-                    .GetUserById(userId);
+                    .GetUserById(userId, companyId);
 
-                if (user == null || user.Company.Id != companyId)
-                    throw new ApiException(ErrorCodes.NotFoundElement);
+                if (user is null)
+                    throw new ApiException(ErrorCodes.NotFound);
 
+                var updated = false;
                 await _dbContext.ExecuteInTransactionAsync(async () =>
                 {
                     _coreUnitRepositories.SetConnection(
                         _dbContext.Connection,
                         _dbContext.Transaction);
 
-                    await _coreUnitRepositories.UsersRepository
+                    updated = await _coreUnitRepositories.UsersRepository
                         .ChangeIsActiveAsync(userId, companyId, status);
                 });
 
+                if (!updated)
+                    throw new ApiException(ErrorCodes.NotFound);
+
                 user.Status = status;
+                user.IsActive = status == StatusTypeEnum.ACTIVE;
 
                 return Result.Success(user);
             }

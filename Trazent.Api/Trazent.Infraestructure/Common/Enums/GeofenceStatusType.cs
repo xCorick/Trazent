@@ -8,6 +8,6 @@ namespace Trazent.Infraestructure.Common.Enums
     {
         INSIDE = 0,
         OUTSIDE = 1,
-        UNKNOUWN = 2
+        UNKNOWN = 2
     }
 }

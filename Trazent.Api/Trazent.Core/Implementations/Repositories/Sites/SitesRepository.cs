@@ -33,7 +33,7 @@ namespace Trazent.Core.Implementations.Repositories
             command.Parameters.AddWithValue("p_address", (object?)site.Address ?? DBNull.Value);
             command.Parameters.AddWithValue("p_latitude", site.Latitude);
             command.Parameters.AddWithValue("p_longitude", site.Longitude);
-            command.Parameters.AddWithValue("p_radius_meters", site.RadiusMeter);
+            command.Parameters.AddWithValue("p_radius_meters", site.RadiusMeters);
             return (Guid)(await command.ExecuteScalarAsync())!;
         }
         #endregion
@@ -68,7 +68,7 @@ namespace Trazent.Core.Implementations.Repositories
                         : reader.GetString(reader.GetOrdinal("address")),
                     Latitude = reader.GetDouble(reader.GetOrdinal("latitude")),
                     Longitude = reader.GetDouble(reader.GetOrdinal("longitude")),
-                    RadiusMeter = reader.GetInt32(reader.GetOrdinal("radius_meters")),
+                    RadiusMeters = reader.GetInt32(reader.GetOrdinal("radius_meters")),
                     IsActive = reader.GetBoolean(reader.GetOrdinal("is_active")),
                     CreatedAt = reader.GetDateTime(reader.GetOrdinal("created_at")),
                     UpdatedAt = reader.IsDBNull(reader.GetOrdinal("updated_at"))
@@ -128,7 +128,7 @@ namespace Trazent.Core.Implementations.Repositories
                     Address = reader.IsDBNull(reader.GetOrdinal("address")) ? string.Empty : reader.GetString(reader.GetOrdinal("address")),
                     Latitude = reader.IsDBNull(reader.GetOrdinal("latitude")) ? 0 : reader.GetDouble(reader.GetOrdinal("latitude")),
                     Longitude = reader.IsDBNull(reader.GetOrdinal("longitude")) ? 0 : reader.GetDouble(reader.GetOrdinal("longitude")),
-                    RadiusMeter = reader.GetInt32(reader.GetOrdinal("radius_meters"))
+                    RadiusMeters = reader.GetInt32(reader.GetOrdinal("radius_meters"))
                 });
             }
             return sites;
@@ -172,7 +172,7 @@ namespace Trazent.Core.Implementations.Repositories
                 command.Parameters.AddWithValue("p_address", (object?)site.Address ?? DBNull.Value);
                 command.Parameters.AddWithValue("p_latitude", site.Latitude);
                 command.Parameters.AddWithValue("p_longitude", site.Longitude);
-                command.Parameters.AddWithValue("p_radius_meters", site.RadiusMeter);
+                command.Parameters.AddWithValue("p_radius_meters", site.RadiusMeters);
                 var id = await command.ExecuteScalarAsync();
                 if (id is null or DBNull) return null;
             }
@@ -289,7 +289,7 @@ namespace Trazent.Core.Implementations.Repositories
                 Address = reader.IsDBNull(Ordinal("address")) ? string.Empty : reader.GetString(Ordinal("address")),
                 Latitude = reader.IsDBNull(Ordinal("latitude")) ? 0 : reader.GetDouble(Ordinal("latitude")),
                 Longitude = reader.IsDBNull(Ordinal("longitude")) ? 0 : reader.GetDouble(Ordinal("longitude")),
-                RadiusMeter = reader.GetInt32(Ordinal("radius_meters")),
+                RadiusMeters = reader.GetInt32(Ordinal("radius_meters")),
                 IsActive = reader.GetBoolean(Ordinal("is_active")),
                 AssignedContractors = reader.GetInt32(Ordinal("assigned_contractors")),
                 CreatedAt = reader.GetDateTime(Ordinal("created_at")),

@@ -1,5 +1,6 @@
 using System.ComponentModel.DataAnnotations;
 using GraphQL.AspNet.Attributes;
+using Trazent.Infraestructure.Common.Enums;
 
 namespace Trazent.Api.GraphQL.Types.UsersType;
 
@@ -13,8 +14,7 @@ public sealed class CreateUserInput
     [EmailAddress]
     public string Email { get; set; } = string.Empty;
 
-    [Range(0, 2)]
-    public int Role { get; set; }
+    public RoleTypeEnum Role { get; set; }
 
     public string? PhoneNumber { get; set; }
     public string? Specialty { get; set; }

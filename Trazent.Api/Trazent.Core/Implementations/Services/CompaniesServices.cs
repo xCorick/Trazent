@@ -32,9 +32,14 @@ namespace Trazent.Api.Core.Implementations.Services
                 await _dbContext.ExecuteInTransactionAsync(async () =>
                 {
                     _coreUnitRepositories.SetConnection(_dbContext.Connection, _dbContext.Transaction);
-                    string newId = await _coreUnitRepositories
+                    var newId = await _coreUnitRepositories
                       .CompaniesRepository
                       .CreateCompanyAsync(company);
+
+                    if (!Guid.TryParse(newId, out var companyId))
+                        throw new ApiException(Trazent.Infraestructure.Common.Constants.ErrorCodes.InternalServerError);
+
+                    company.Id = companyId;
                 });
                 return Result.Success(company);
             }
@@ -68,9 +73,12 @@ namespace Trazent.Api.Core.Implementations.Services
                 await _dbContext.EnsureConnectionAsync();
                 _coreUnitRepositories.SetConnection(_dbContext.Connection, _dbContext.Transaction);
 
-                return await _coreUnitRepositories.CompaniesRepository
-                    .GetCompanyById(id)
+                var company = await _coreUnitRepositories.CompaniesRepository
+                    .GetCompanyById(id, isActive)
                     .MapAsync(Result.Success);
+                if (company.Data?.Id == Guid.Empty)
+                    throw new ApiException(Trazent.Infraestructure.Common.Constants.ErrorCodes.NotFound);
+                return company;
             }
             catch (ApiException ex)
             {
@@ -85,7 +93,12 @@ namespace Trazent.Api.Core.Implementations.Services
                 await _dbContext.EnsureConnectionAsync();
                 _coreUnitRepositories.SetConnection(_dbContext.Connection, _dbContext.Transaction);
 
-                Companies update = await _coreUnitRepositories.CompaniesRepository.GetCompanyById(company.Id, true);
+                var current = await _coreUnitRepositories.CompaniesRepository.GetCompanyById(company.Id, null);
+                if (current.Id == Guid.Empty)
+                    throw new ApiException(Trazent.Infraestructure.Common.Constants.ErrorCodes.NotFound);
+
+                company.Name ??= current.Name;
+                company.Plan = current.Plan;
 
                 await _dbContext.ExecuteInTransactionAsync(async () =>
                 {
@@ -93,7 +106,9 @@ namespace Trazent.Api.Core.Implementations.Services
                     await _coreUnitRepositories.CompaniesRepository.UpdateCompaniesAsync(company);
                 });
 
-                return Result.Success(company);
+                return await _coreUnitRepositories.CompaniesRepository
+                    .GetCompanyById(company.Id, null)
+                    .MapAsync(Result.Success);
 
             } catch(ApiException ex)
             {

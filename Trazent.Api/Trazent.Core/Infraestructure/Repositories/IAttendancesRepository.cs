@@ -16,7 +16,8 @@ namespace Trazent.Core.Infraestructure.Repositories
         Task<Attendance?> GetAttendanceByIdAsync(Guid id, Guid companyId, Guid? userId = null);
 
         Task ReviewAttendanceAsync(
-            Guid id, Guid companyId, Guid reviewerId, ReviewStatusTypeEnum status, short verificationMethod, string? comment);
+            Guid id, Guid companyId, Guid reviewerId, ReviewStatusTypeEnum status,
+            VerificationMethodTypeEnum verificationMethod, string? comment);
 
         /// <summary>TRUE when the client_id is already registered as an attendance or an evidence.</summary>
         Task<bool> ClientIdIsRegisteredAsync(Guid clientId);

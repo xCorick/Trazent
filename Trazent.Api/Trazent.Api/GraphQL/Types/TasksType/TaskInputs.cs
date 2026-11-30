@@ -1,12 +1,13 @@
 using System.ComponentModel.DataAnnotations;
 using GraphQL.AspNet.Attributes;
+using Trazent.Infraestructure.Common.Enums;
 
 namespace Trazent.Api.GraphQL.Types.TasksType;
 
 [GraphType(InputName = "TaskFilterInput", PreventAutoInclusion = true)]
 public sealed class TaskFilterInput
 {
-    public int? Status { get; set; }
+    public TaskStatusTypeEnum? Status { get; set; }
     public Guid? AssignedToId { get; set; }
 }
 
@@ -34,5 +35,5 @@ public sealed class ChangeTaskStatusInput
     [Required]
     public Guid TaskId { get; set; }
 
-    public int Status { get; set; }
+    public TaskStatusTypeEnum Status { get; set; }
 }

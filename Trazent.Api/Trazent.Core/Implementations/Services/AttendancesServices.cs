@@ -116,9 +116,10 @@ public sealed class AttendancesServices : IAttendancesServices
     #region ReviewAttendanceAsync
     /// <summary>Accepts or rejects an attendance. Rejecting requires a comment.</summary>
     public async Task<IResult<Attendance>> ReviewAttendanceAsync(
-        Guid id, Guid companyId, Guid reviewerId, bool accept, short verificationMethod, string? comment)
+        Guid id, Guid companyId, Guid reviewerId, bool accept,
+        VerificationMethodTypeEnum verificationMethod, string? comment)
     {
-        if (verificationMethod is < 0 or > 2)
+        if (!Enum.IsDefined(verificationMethod))
             return Failure<Attendance>(ErrorCodes.BadUserInput, "Invalid verification method.");
 
         comment = string.IsNullOrWhiteSpace(comment) ? null : comment.Trim();

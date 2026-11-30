@@ -36,16 +36,8 @@ public sealed class EvidencesController : AppControllerBase
         if (!TryGetCompanyId(out var companyId))
             return Unauthenticated();
 
-        ReviewStatusTypeEnum? status = null;
-        if (filter?.Status is int value)
-        {
-            if (!Enum.IsDefined(typeof(ReviewStatusTypeEnum), value))
-                return BadInput("Invalid review status.");
-            status = (ReviewStatusTypeEnum)value;
-        }
-
         return ValidateInputModel(() => _services
-            .GetEvidencesByCompanyAsync(companyId, status, filter?.TaskId)
+            .GetEvidencesByCompanyAsync(companyId, filter?.Status, filter?.TaskId)
             .MapAsync(Resolve));
     }
 

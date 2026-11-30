@@ -92,8 +92,8 @@ contraseña temporal y el panel le pide cambiarla.
 Las consultas GraphQL están en el `api.ts` de cada dominio (`src/features`) y siguen el contrato de
 [`docs/api-graphql.md`](../docs/api-graphql.md). Si la API cambia un nombre, solo se ajusta ese archivo.
 
-Enums de `src/types/domain.ts`: `Role` y `UserStatus` son texto (`ADMIN`, `ACTIVE`…), como los devuelve la API; el
-resto (`TaskStatus`, `ReviewStatus`, `GeofenceStatus`, etc.) son números con el mismo valor que la base de datos.
+Enums de `src/types/domain.ts`: todos son texto (`ADMIN`, `IN_PROGRESS`, `APPROVED`…), con los mismos nombres que los
+enums de la API (D-29). La base de datos los sigue guardando como número.
 
 ## Estructura (diseño atómico)
 

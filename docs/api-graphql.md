@@ -32,7 +32,8 @@ Trazent es un SaaS con **una base de datos por empresa** (D-21). Las bases nunca
 2. Cada petición lleva el código en el encabezado `X-Company-Code` _(S-01)_. `auth.login` además lo recibe en
    `LoginInput.companyCode`, porque todavía no hay token.
 3. La API busca el código en el catálogo de empresas, obtiene la cadena de conexión de su base y ejecuta la operación
-   solo sobre esa base. Dónde vive el catálogo está pendiente (P-10).
+   solo sobre esa base. El catálogo vive en la configuración de la API (D-28). Una petición sin `X-Company-Code`
+   responde `BAD_USER_INPUT`.
 4. El token emitido por `auth.login` incluye el código de empresa. Si el encabezado no coincide con el del token, la API
    responde `FORBIDDEN` (D-24).
 5. `company_id` y la tabla `companies` se conservan en cada base aunque sean redundantes; `companies` tiene una sola
@@ -328,6 +329,8 @@ La foto nunca pasa por la API: la API firma, el teléfono sube directo a Cloudin
 
    La API arma `folder` y `publicId` (el cliente no los elige) y firma exactamente esos campos con `CloudinaryDotNet`.
    La carpeta lleva el código de empresa para que las fotos de cada empresa queden separadas.
+   Si el `clientId` ya está registrado como asistencia o evidencia, responde `CONFLICT`: una foto registrada no se
+   puede reemplazar. Antes de registrar sí se puede pedir la firma otra vez con el mismo `clientId` (reintentos).
 
 2. **El móvil hace `POST` multipart** a `https://api.cloudinary.com/v1_1/<cloudName>/image/upload` con `file`,
    `api_key`, `timestamp`, `signature`, `folder`, `public_id` y `type`.

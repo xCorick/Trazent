@@ -9,7 +9,7 @@ namespace Trazent.Api.DataAccess
     {
         Task OpenConnectionAsync();
         NpgsqlConnection Connection { get; }
-        NpgsqlTransaction Transaction { get; }
+        NpgsqlTransaction? Transaction { get; }
         Task ExecuteInTransactionAsync(Func<Task> action);
         Task EnsureConnectionAsync();
 

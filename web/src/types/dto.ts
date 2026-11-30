@@ -1,8 +1,10 @@
-import type { AttendanceType, ReviewStatus, Role, TaskStatus, User, UserStatus } from './domain';
+import type { ReviewStatus, Role, TaskStatus, User, UserStatus } from './domain';
 
 /** Contratos de entrada y salida de la API. */
 
 export interface LoginRequest {
+  /** Código de la empresa (ruta `/:empresa`); la API elige con él la base de datos. */
+  companyCode: string;
   email: string;
   password: string;
 }
@@ -10,7 +12,14 @@ export interface LoginRequest {
 export interface LoginResponse {
   accessToken: string;
   refreshToken: string;
+  /** true si el usuario entró con contraseña temporal y debe cambiarla (D-17, D-25). */
+  mustChangePassword: boolean;
   user: User;
+}
+
+export interface ChangePasswordRequest {
+  current: string;
+  new: string;
 }
 
 export interface TaskQuery {
@@ -31,34 +40,10 @@ export interface EvidenceQuery {
   taskId?: string;
 }
 
-export interface UploadEvidenceRequest {
-  /** UUID generado en el dispositivo: evita duplicados al reintentar. */
-  clientId: string;
-  taskId: string;
-  /** En el prototipo es un data URL; la API real recibirá multipart/form-data. */
-  fileDataUrl: string;
-  comment?: string;
-  capturedAtDevice: string;
-}
-
 export interface ReviewEvidenceRequest {
   evidenceId: string;
   approve: boolean;
   comment?: string;
-}
-
-export interface CheckInRequest {
-  clientId: string;
-  siteId: string;
-  type: AttendanceType;
-  capturedAtDevice: string;
-  latitude: number;
-  longitude: number;
-  accuracyMeters?: number;
-  isMocked: boolean;
-  photoDataUrl: string;
-  /** true si se capturó sin conexión y se envía al sincronizar. */
-  capturedOffline: boolean;
 }
 
 export interface CreateUserRequest {

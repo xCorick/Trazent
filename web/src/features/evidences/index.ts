@@ -1,1 +1,1 @@
-export { useEvidences, useReviewEvidence, useUploadEvidence } from './hooks';
+export { useEvidences, useReviewEvidence } from './hooks';

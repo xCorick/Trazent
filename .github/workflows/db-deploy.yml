@@ -1,6 +1,10 @@
-# Aplica las migraciones y funciones pendientes en la base de Neon al fusionar a main.
+# Aplica las migraciones y funciones pendientes en la base de cada empresa al fusionar a main (D-21).
 # Secretos del repositorio (Settings → Secrets and variables → Actions):
+#   NEON_TENANTS  Una línea por empresa, con el formato  código|host|usuario|contraseña|base
+#                 Ejemplo:  demo|ep-xxxx.us-east-2.aws.neon.tech|neondb_owner|****|trazent_demo
+#                 Debe listar las mismas empresas que Tenants__<código>__ConnectionString en Render.
 #   NEON_PGHOST, NEON_PGUSER, NEON_PGPASSWORD, NEON_PGDATABASE
+#                 Formato anterior (una sola base). Solo se usa si NEON_TENANTS no existe.
 name: DB deploy
 
 on:
@@ -22,13 +26,57 @@ jobs:
       run:
         working-directory: db
     env:
-      PGHOST: ${{ secrets.NEON_PGHOST }}
+      NEON_TENANTS: ${{ secrets.NEON_TENANTS }}
+      LEGACY_PGHOST: ${{ secrets.NEON_PGHOST }}
+      LEGACY_PGUSER: ${{ secrets.NEON_PGUSER }}
+      LEGACY_PGPASSWORD: ${{ secrets.NEON_PGPASSWORD }}
+      LEGACY_PGDATABASE: ${{ secrets.NEON_PGDATABASE }}
       PGPORT: 5432
-      PGUSER: ${{ secrets.NEON_PGUSER }}
-      PGPASSWORD: ${{ secrets.NEON_PGPASSWORD }}
-      PGDATABASE: ${{ secrets.NEON_PGDATABASE }}
       PGSSLMODE: require
     steps:
       - uses: actions/checkout@v4
-      - name: Aplicar pendientes en Neon
-        run: bash scripts/apply-pending.sh
+
+      - name: Aplicar pendientes en la base de cada empresa
+        run: |
+          set -uo pipefail
+          failed=()
+
+          apply() {
+            local code="$1" host="$2" user="$3" password="$4" database="$5"
+            echo "::add-mask::$password"
+            echo "::group::Empresa ${code}"
+            if PGHOST="$host" PGUSER="$user" PGPASSWORD="$password" PGDATABASE="$database" bash scripts/apply-pending.sh; then
+              echo "::endgroup::"
+            else
+              echo "::endgroup::"
+              echo "::error::Falló la base de la empresa ${code}"
+              failed+=("$code")
+            fi
+          }
+
+          if [ -n "${NEON_TENANTS:-}" ]; then
+            count=0
+            while IFS= read -r line || [ -n "$line" ]; do
+              line="${line%$'\r'}"
+              [ -z "${line// }" ] && continue
+              [[ "$line" == \#* ]] && continue
+              IFS='|' read -r code host user password database <<< "$line"
+              if [ -z "${code:-}" ] || [ -z "${host:-}" ] || [ -z "${user:-}" ] || [ -z "${password:-}" ] || [ -z "${database:-}" ]; then
+                echo "::error::Línea inválida en NEON_TENANTS (empresa '${code:-?}'): usa código|host|usuario|contraseña|base"
+                failed+=("${code:-línea inválida}")
+                continue
+              fi
+              apply "$code" "$host" "$user" "$password" "$database"
+              count=$((count + 1))
+            done <<< "$NEON_TENANTS"
+            echo "Empresas procesadas: ${count}"
+          else
+            echo "::warning::NEON_TENANTS no está configurado: se aplica solo a la base de NEON_PG* (formato anterior)."
+            apply "principal" "$LEGACY_PGHOST" "$LEGACY_PGUSER" "$LEGACY_PGPASSWORD" "$LEGACY_PGDATABASE"
+          fi
+
+          # Se intentan todas las empresas; el job falla al final si alguna no se pudo actualizar.
+          if [ ${#failed[@]} -gt 0 ]; then
+            echo "::error::Empresas con errores: ${failed[*]}"
+            exit 1
+          fi

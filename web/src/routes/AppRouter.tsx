@@ -1,8 +1,11 @@
+import { Spin } from 'antd';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { PanelLayout } from '@/components';
-import { MobileShell } from '@/components/mobile';
 import { useAuth } from '@/context/AuthContext';
+import { CompanyRoute, useCompany } from '@/context/CompanyContext';
 import { Role } from '@/types';
+import { ChangePasswordView } from '@/views/auth/ChangePasswordView';
+import { CompanyPickerView } from '@/views/auth/CompanyPickerView';
 import { LoginView } from '@/views/auth/LoginView';
 import { NotFoundView } from '@/views/NotFoundView';
 import { DashboardView } from '@/views/panel/DashboardView';
@@ -11,70 +14,70 @@ import { ReportsView } from '@/views/panel/ReportsView';
 import { SitesView } from '@/views/panel/SitesView';
 import { TasksView } from '@/views/panel/TasksView';
 import { UsersView } from '@/views/panel/UsersView';
-import { MobileAttendanceView } from '@/views/mobile/MobileAttendanceView';
-import { MobileHomeView } from '@/views/mobile/MobileHomeView';
-import { MobileTaskDetailView } from '@/views/mobile/MobileTaskDetailView';
-import { MobileTasksView } from '@/views/mobile/MobileTasksView';
 import { RequireRole } from './RequireRole';
-import { homeFor, paths } from './paths';
+import { paths } from './paths';
 
-function RootRedirect() {
+/** `/:empresa` sin más ruta: al panel si hay sesión, si no al login. */
+function CompanyIndex() {
   const { user } = useAuth();
-  return <Navigate to={user ? homeFor(user.role) : paths.login} replace />;
+  const { code } = useCompany();
+  return <Navigate to={user ? paths.panel(code) : paths.login(code)} replace />;
 }
 
 export function AppRouter() {
+  const { restoring } = useAuth();
+
+  if (restoring) {
+    return (
+      <div className="tz-center-screen">
+        <Spin size="large" tip="Restaurando tu sesión…">
+          <div className="tz-spin-box" />
+        </Spin>
+      </div>
+    );
+  }
+
   return (
     <BrowserRouter>
       <Routes>
-        <Route path={paths.login} element={<LoginView />} />
+        <Route path={paths.root} element={<CompanyPickerView />} />
 
-        <Route
-          path={paths.panel}
-          element={
-            <RequireRole roles={[Role.Admin, Role.Supervisor]}>
-              <PanelLayout />
-            </RequireRole>
-          }
-        >
-          <Route index element={<DashboardView />} />
-          <Route path="tareas" element={<TasksView />} />
-          <Route path="evidencias" element={<EvidencesView />} />
-          <Route path="reportes" element={<ReportsView />} />
+        <Route path="/:empresa" element={<CompanyRoute />}>
+          <Route index element={<CompanyIndex />} />
+          <Route path="login" element={<LoginView />} />
+          <Route path="cambiar-contrasena" element={<ChangePasswordView />} />
+
           <Route
-            path="usuarios"
+            path="panel"
             element={
-              <RequireRole roles={[Role.Admin]}>
-                <UsersView />
+              <RequireRole roles={[Role.Admin, Role.Supervisor]}>
+                <PanelLayout />
               </RequireRole>
             }
-          />
-          <Route
-            path="sitios"
-            element={
-              <RequireRole roles={[Role.Admin]}>
-                <SitesView />
-              </RequireRole>
-            }
-          />
+          >
+            <Route index element={<DashboardView />} />
+            <Route path="tareas" element={<TasksView />} />
+            <Route path="evidencias" element={<EvidencesView />} />
+            <Route path="reportes" element={<ReportsView />} />
+            <Route
+              path="usuarios"
+              element={
+                <RequireRole roles={[Role.Admin]}>
+                  <UsersView />
+                </RequireRole>
+              }
+            />
+            <Route
+              path="sitios"
+              element={
+                <RequireRole roles={[Role.Admin]}>
+                  <SitesView />
+                </RequireRole>
+              }
+            />
+          </Route>
         </Route>
 
-        {/* PROTOTIPO MÓVIL · Eliminar este bloque al quitar la parte móvil. */}
-        <Route
-          path={paths.mobile}
-          element={
-            <RequireRole roles={[Role.Contractor]}>
-              <MobileShell />
-            </RequireRole>
-          }
-        >
-          <Route index element={<MobileHomeView />} />
-          <Route path="asistencia" element={<MobileAttendanceView />} />
-          <Route path="tareas" element={<MobileTasksView />} />
-          <Route path="tareas/:taskId" element={<MobileTaskDetailView />} />
-        </Route>
-
-        <Route path="/" element={<RootRedirect />} />
         <Route path="*" element={<NotFoundView />} />
       </Routes>
     </BrowserRouter>

@@ -5,7 +5,7 @@ import {
   LoginOutlined,
   WarningOutlined,
 } from '@ant-design/icons';
-import { Button, Card, Col, DatePicker, Row, Select } from 'antd';
+import { Alert, Button, Card, Col, DatePicker, Row, Select } from 'antd';
 import dayjs from 'dayjs';
 import type { Dayjs } from 'dayjs';
 import { useMemo, useState } from 'react';
@@ -13,8 +13,9 @@ import { AttendanceReportTable } from '@/components';
 import { useContractors, useSites } from '@/features/catalogs';
 import { useAttendanceReport } from '@/features/reports';
 import { PageHeader, StatCard } from '@/molecules';
-import { AttendanceType, GeofenceStatus, ReviewDecision, SyncStatus } from '@/types';
+import { AttendanceType, GeofenceStatus, ReviewStatus, SyncStatus } from '@/types';
 import type { Attendance, AttendanceReportQuery } from '@/types';
+import { errorMessage } from '@/services/apiError';
 import { downloadCsv, toCsv } from '@/utils/csv';
 
 const DATE_FORMAT = 'YYYY-MM-DD';
@@ -26,7 +27,8 @@ const geofenceLabel: Record<GeofenceStatus, string> = {
 };
 
 function reviewLabel(row: Attendance): string {
-  if (row.review) return row.review.decision === ReviewDecision.Accepted ? 'Aceptada' : 'Rechazada';
+  if (row.reviewStatus === ReviewStatus.Approved) return 'Aceptada';
+  if (row.reviewStatus === ReviewStatus.Rejected) return 'Rechazada';
   return row.requiresReview ? 'Por revisar' : '';
 }
 
@@ -78,7 +80,7 @@ export function ReportsView() {
   const stats = useMemo(() => {
     const checkIns = rows.filter((row) => row.type === AttendanceType.CheckIn).length;
     const outside = rows.filter((row) => row.geofenceStatus !== GeofenceStatus.Inside).length;
-    const pending = rows.filter((row) => row.requiresReview && !row.review).length;
+    const pending = rows.filter((row) => row.requiresReview && row.reviewStatus === ReviewStatus.Pending).length;
     const insideRate = rows.length ? Math.round(((rows.length - outside) / rows.length) * 100) : 0;
     return { checkIns, outside, pending, insideRate };
   }, [rows]);
@@ -176,6 +178,15 @@ export function ReportsView() {
           />
         </Col>
       </Row>
+
+      {report.isError && (
+        <Alert
+          type="warning"
+          showIcon
+          message="No se pudo cargar el reporte"
+          description={errorMessage(report.error)}
+        />
+      )}
 
       <Card className="tz-card">
         <AttendanceReportTable rows={rows} loading={report.isFetching} />

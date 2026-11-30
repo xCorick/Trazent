@@ -5,6 +5,9 @@ using Trazent.Api.Core.Infraestructure.Repositories;
 using Trazent.Api.DataAccess;
 using Trazent.Core.Implementations.Repositories;
 using Trazent.Core.Implementations.Repositories.Tasks;
+using Trazent.Core.Implementations.Repositories.Attendances;
+using Trazent.Core.Implementations.Repositories.Evidences;
+using Trazent.Core.Implementations.Repositories.Dashboard;
 using Trazent.Core.Implementations.Services;
 using Trazent.Core.Infraestructure.Repositories;
 using Trazent.Core.Infraestructure.Services;
@@ -29,6 +32,9 @@ public static class CoreServiceCollections
         services.AddScoped<ISitesRepository, SitesRepository>();
         services.AddScoped<IContractorsRepository, ContractorsRepository>();
         services.AddScoped<ITasksRepository, TasksRepository>();
+        services.AddScoped<IAttendancesRepository, AttendancesRepository>();
+        services.AddScoped<IEvidencesRepository, EvidencesRepository>();
+        services.AddScoped<IDashboardRepository, DashboardRepository>();
     }
 
     private static void RegisterServices(this IServiceCollection services)
@@ -39,5 +45,10 @@ public static class CoreServiceCollections
         services.AddScoped<IContractorsServices, ContractorsServices>();
         services.AddScoped<IAuthServices, AuthServices>();
         services.AddScoped<ITasksServices, TasksServices>();
+        services.AddScoped<IUploadsServices, UploadsServices>();
+        services.AddScoped<IPhotoStorage, CloudinaryPhotoStorage>();
+        services.AddScoped<IAttendancesServices, AttendancesServices>();
+        services.AddScoped<IEvidencesServices, EvidencesServices>();
+        services.AddScoped<IDashboardServices, DashboardServices>();
     }
 }

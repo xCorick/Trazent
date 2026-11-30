@@ -1,0 +1,139 @@
+﻿using Trazent.Api.Core.Implementations.Repositories;
+using Trazent.Api.DataAccess;
+using Trazent.Core.Infraestructure.Services;
+using Trazent.Infraestructure.Common.Constants;
+using Trazent.Infraestructure.Common.Entities;
+using Trazent.Infraestructure.Common.Enums;
+using Trazent.Infraestructure.Models;
+using Trazent.Infraestructure.Models.Exceptions;
+
+namespace Trazent.Core.Implementations.Services
+{
+    public class TasksServices : ITasksServices
+    {
+        private readonly IAppDbContext _dbContext;
+        private readonly ICoreUnitRepositories _repositories;
+
+        public TasksServices(IAppDbContext dbContext, ICoreUnitRepositories repositories)
+        {
+            _dbContext = dbContext;
+            _repositories = repositories;
+        }
+
+        private async Task<ICoreUnitRepositories> GetRepositoriesAsync()
+        {
+            await _dbContext.EnsureConnectionAsync();
+            _repositories.SetConnection(_dbContext.Connection, _dbContext.Transaction);
+            return _repositories;
+        }
+
+        #region CreateTaskAsync
+        public async Task<IResult<Tasks>> CreateTaskAsync(Tasks task)
+        {
+            if (string.IsNullOrWhiteSpace(task.Title))
+                return Failure<Tasks>(ErrorCodes.BadUserInput, "Title is required.");
+
+            try
+            {
+                var repositories = await GetRepositoriesAsync();
+                var companyId = task.Company.Id;
+
+                var site = await repositories.SitesRepository.GetSiteByIdAsync(task.Site.Id, companyId);
+                if (site is null)
+                    return Failure<Tasks>(ErrorCodes.NotFound, "Site not found.");
+                if (!site.IsActive)
+                    return Failure<Tasks>(ErrorCodes.BadUserInput, "Site is inactive.");
+
+                var assignee = await repositories.UsersRepository.GetUserById(task.AssignedToId, companyId);
+                if (assignee is null)
+                    return Failure<Tasks>(ErrorCodes.NotFound, "Contractor not found.");
+                if (assignee.Role != RoleTypeEnum.CONTRACTOR || assignee.Status != StatusTypeEnum.ACTIVE)
+                    return Failure<Tasks>(ErrorCodes.BadUserInput, "A task can only be assigned to an active contractor.");
+
+                Guid id = Guid.Empty;
+                await _dbContext.ExecuteInTransactionAsync(async () =>
+                {
+                    _repositories.SetConnection(_dbContext.Connection, _dbContext.Transaction);
+                    id = await _repositories.TasksRepository.CreateTaskAsync(task);
+                });
+
+                return await GetTaskByIdAsync(id, companyId);
+            }
+            catch (ApiException ex) { return Result.Failed<Tasks>(ex.ToError()); }
+        }
+        #endregion
+
+        #region GetTasksByCompanyAsync
+        public async Task<IResult<List<Tasks>>> GetTasksByCompanyAsync(
+            Guid companyId, TaskStatusTypeEnum? status = null, Guid? assignedToId = null)
+        {
+            try
+            {
+                var repositories = await GetRepositoriesAsync();
+                return Result.Success(await repositories.TasksRepository.GetTasksByCompanyAsync(companyId, status, assignedToId));
+            }
+            catch (ApiException ex) { return Result.Failed<List<Tasks>>(ex.ToError()); }
+        }
+        #endregion
+
+        #region GetMyTasksAsync
+        public async Task<IResult<List<Tasks>>> GetMyTasksAsync(Guid userId)
+        {
+            try
+            {
+                var repositories = await GetRepositoriesAsync();
+                return Result.Success(await repositories.TasksRepository.GetMyTasksAsync(userId));
+            }
+            catch (ApiException ex) { return Result.Failed<List<Tasks>>(ex.ToError()); }
+        }
+        #endregion
+
+        #region GetTaskByIdAsync
+        public async Task<IResult<Tasks>> GetTaskByIdAsync(Guid id, Guid companyId, Guid? assignedToId = null)
+        {
+            try
+            {
+                var repositories = await GetRepositoriesAsync();
+                var task = await repositories.TasksRepository.GetTaskByIdAsync(id, companyId, assignedToId);
+                return task is null
+                    ? Failure<Tasks>(ErrorCodes.NotFound, "Task not found.")
+                    : Result.Success(task);
+            }
+            catch (ApiException ex) { return Result.Failed<Tasks>(ex.ToError()); }
+        }
+        #endregion
+
+        #region ChangeTaskStatusAsync
+        /// <summary>
+        /// Changes the task status. A completed task can be reopened; the database function
+        /// clears completed_at when the status is no longer "Completed" (D-16).
+        /// </summary>
+        public async Task<IResult<Tasks>> ChangeTaskStatusAsync(
+            Guid id, Guid companyId, Guid changedById, TaskStatusTypeEnum status)
+        {
+            if (!Enum.IsDefined(status))
+                return Failure<Tasks>(ErrorCodes.BadUserInput, "Invalid task status.");
+
+            try
+            {
+                var repositories = await GetRepositoriesAsync();
+                var current = await repositories.TasksRepository.GetTaskByIdAsync(id, companyId);
+                if (current is null)
+                    return Failure<Tasks>(ErrorCodes.NotFound, "Task not found.");
+
+                await _dbContext.ExecuteInTransactionAsync(async () =>
+                {
+                    _repositories.SetConnection(_dbContext.Connection, _dbContext.Transaction);
+                    await _repositories.TasksRepository.ChangeTaskStatusAsync(id, companyId, changedById, status);
+                });
+
+                return await GetTaskByIdAsync(id, companyId);
+            }
+            catch (ApiException ex) { return Result.Failed<Tasks>(ex.ToError()); }
+        }
+        #endregion
+
+        private static IResult<T> Failure<T>(string code, string message) =>
+            Result.Failed<T>(new Error(code, message));
+    }
+}

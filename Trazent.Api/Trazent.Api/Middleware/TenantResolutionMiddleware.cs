@@ -38,7 +38,7 @@ public sealed class TenantResolutionMiddleware
         if (companyCode.Length == 0)
         {
             await WriteErrorAsync(context, StatusCodes.Status400BadRequest, ErrorCodes.BadUserInput,
-                $"Falta el encabezado {HeaderName}.");
+                $"Missing {HeaderName} header.");
             return;
         }
 
@@ -46,7 +46,7 @@ public sealed class TenantResolutionMiddleware
         if (!TenantCatalog.IsValidCode(companyCode) || !catalog.Contains(companyCode))
         {
             await WriteErrorAsync(context, StatusCodes.Status404NotFound, ErrorCodes.NotFound,
-                "Empresa no encontrada.");
+                "Company not found.");
             return;
         }
 
@@ -54,7 +54,7 @@ public sealed class TenantResolutionMiddleware
             && context.User.FindFirst(TenantClaimTypes.CompanyCode)?.Value != companyCode)
         {
             await WriteErrorAsync(context, StatusCodes.Status403Forbidden, ErrorCodes.Forbidden,
-                "La sesión no pertenece a esta empresa.");
+                "Session does not belong to this company.");
             return;
         }
 

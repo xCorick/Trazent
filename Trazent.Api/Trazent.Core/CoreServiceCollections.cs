@@ -4,6 +4,7 @@ using Trazent.Api.Core.Implementations.Services;
 using Trazent.Api.Core.Infraestructure.Repositories;
 using Trazent.Api.DataAccess;
 using Trazent.Core.Implementations.Repositories;
+using Trazent.Core.Implementations.Repositories.Tasks;
 using Trazent.Core.Implementations.Services;
 using Trazent.Core.Infraestructure.Repositories;
 using Trazent.Core.Infraestructure.Services;
@@ -27,6 +28,7 @@ public static class CoreServiceCollections
         services.AddScoped<IUsersRepository, UsersRepository>();
         services.AddScoped<ISitesRepository, SitesRepository>();
         services.AddScoped<IContractorsRepository, ContractorsRepository>();
+        services.AddScoped<ITasksRepository, TasksRepository>();
     }
 
     private static void RegisterServices(this IServiceCollection services)
@@ -36,5 +38,6 @@ public static class CoreServiceCollections
         services.AddScoped<ISitesServices, SitesServices>();
         services.AddScoped<IContractorsServices, ContractorsServices>();
         services.AddScoped<IAuthServices, AuthServices>();
+        services.AddScoped<ITasksServices, TasksServices>();
     }
 }

@@ -11,13 +11,21 @@ namespace Trazent.Infraestructure.Common.Entities
         public Companies Company { get; set; }
         public Sites Site { get; set; }
         public Guid AssignedToId { get; set; }
+        public string? AssignedToName { get; set; }
         public Guid CreatedById { get; set; }
+        public string? CreatedByName { get; set; }
         public string Title { get; set; }
-        public string Description { get; set; }
-        public DateTime DueAt { get; set; }
+        public string? Description { get; set; }
+        public DateTime? DueAt { get; set; }
         public TaskStatusTypeEnum Status { get; set; }
-        public DateTime CompletedAt { get; set; }
+        public DateTime? CompletedAt { get; set; }
+        public bool IsOverdue { get; set; }
+        public int EvidenceCount { get; set; }
+        public int PendingEvidences { get; set; }
+        public int ApprovedEvidences { get; set; }
+        public int RejectedEvidences { get; set; }
+        public string? LastRejectionComment { get; set; }
         public DateTime CreatedAt { get; set; }
-        public DateTime UpdatedAt { get; set; }
+        public DateTime? UpdatedAt { get; set; }
     }
 }

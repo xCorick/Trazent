@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using AutoMapper;
+using GraphQL.AspNet;
 using GraphQL.AspNet.Attributes;
 using GraphQL.AspNet.Interfaces.Controllers;
 using Microsoft.AspNetCore.Authorization;
@@ -109,10 +110,15 @@ public sealed class SitesController : AppControllerBase
 
     [Authorize(Roles = "0")]
     [Query("assignments", typeof(List<SiteAssignmentType>))]
-    public Task<IGraphActionResult> Assignments(Guid siteId) =>
-        !TryGetCompanyId(out var companyId)
-            ? Task.FromResult(Error(ErrorCodes.Unauthenticated, ErrorCodes.Unauthenticated))
-            : ValidateInputModel(() => _services.GetSiteAssignmentsBySiteAsync(siteId, companyId).MapAsync(Resolve));
+    public Task<IGraphActionResult> Assignments(GraphId siteId)
+    {
+        if (!TryGetCompanyId(out var companyId))
+            return Task.FromResult(Error(ErrorCodes.Unauthenticated, ErrorCodes.Unauthenticated));
+        if (!Guid.TryParse(siteId.Value, out var id))
+            return Task.FromResult(Error("Invalid site identifier.", ErrorCodes.BadUserInput));
+
+        return ValidateInputModel(() => _services.GetSiteAssignmentsBySiteAsync(id, companyId).MapAsync(Resolve));
+    }
 
     [Authorize(Roles = "0")]
     [Mutation("assign", typeof(string))]

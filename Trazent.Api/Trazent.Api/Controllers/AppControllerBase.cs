@@ -67,23 +67,13 @@ namespace Trazent.Api.Controllers
             var httpContext = HttpContext;
             var username = httpContext?.User?.Identity?.Name;
             if (string.IsNullOrEmpty(username))
-                return Error("No autorizado", "UNAUTHORIZED");
+                return Error("Unauthenticated.", TrazentErrorCodes.Unauthenticated);
 
             var appDbContext = httpContext.RequestServices.GetRequiredService<IAppDbContext>();
             await appDbContext.EnsureConnectionAsync();
 
             var authenticationService = httpContext.RequestServices
                 .GetRequiredService<IAuthenticationService>();
-
-            //var permissions = await authenticationService.GetPermissionsAsync(username.ToUpper());
-            //var hasPermission = permissions != null
-            //    && permissions.TryGetValue(module, out var actions)
-            //    && actions != null
-            //    && actions.Any(anyOfActions.Contains);
-
-            //if (!hasPermission)
-            //    return Error("No tienes permiso para realizar esta acción", ErrorCodes.Forbidden);
-
             return await ValidateInputModel(func);
         }
 

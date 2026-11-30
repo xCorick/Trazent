@@ -1,7 +1,7 @@
 /**
  * Modelos del dominio, con la misma forma que devuelve la API GraphQL.
- * Rol y estatus de usuario llegan como texto (enums de GraphQL); el resto de los enums
- * llegan como número, con el mismo valor (smallint) que la base de datos.
+ * Todos los enums llegan como texto (enums de GraphQL: `ADMIN`, `IN_PROGRESS`…), con el nombre que
+ * tienen en la API (D-29). En la base de datos siguen guardándose como número (smallint).
  */
 
 export enum Role {
@@ -17,38 +17,38 @@ export enum UserStatus {
 }
 
 export enum AttendanceType {
-  CheckIn = 0,
-  CheckOut = 1,
+  CheckIn = 'CHECK_IN',
+  CheckOut = 'CHECK_OUT',
 }
 
 export enum GeofenceStatus {
-  Inside = 0,
-  Outside = 1,
-  Unknown = 2,
+  Inside = 'INSIDE',
+  Outside = 'OUTSIDE',
+  Unknown = 'UNKNOWN',
 }
 
 export enum SyncStatus {
-  Online = 0,
-  SyncedFromOffline = 1,
+  Online = 'ONLINE',
+  SyncedFromOffline = 'SYNCED_FROM_OFFLINE',
 }
 
 export enum TaskStatus {
-  Pending = 0,
-  InProgress = 1,
-  Completed = 2,
-  Cancelled = 3,
+  Pending = 'PENDING',
+  InProgress = 'IN_PROGRESS',
+  Completed = 'COMPLETED',
+  Cancelled = 'CANCELLED',
 }
 
 export enum ReviewStatus {
-  Pending = 0,
-  Approved = 1,
-  Rejected = 2,
+  Pending = 'PENDING',
+  Approved = 'APPROVED',
+  Rejected = 'REJECTED',
 }
 
 export enum VerificationMethod {
-  AppEvidence = 0,
-  InPerson = 1,
-  Other = 2,
+  AppEvidence = 'APP_EVIDENCE',
+  InPerson = 'IN_PERSON',
+  Other = 'OTHER',
 }
 
 export interface User {

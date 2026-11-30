@@ -1,0 +1,156 @@
+using Npgsql;
+using Trazent.Api.Core.Implementations.Repositories;
+using Trazent.Api.DataAccess;
+using Trazent.Core.Infraestructure.Services;
+using Trazent.Infraestructure.Common.Constants;
+using Trazent.Infraestructure.Common.Entities;
+using Trazent.Infraestructure.Common.Enums;
+using Trazent.Infraestructure.Models;
+using Trazent.Infraestructure.Models.Exceptions;
+
+namespace Trazent.Core.Implementations.Services;
+
+public sealed class EvidencesServices : IEvidencesServices
+{
+    private const int MaxCommentLength = 500;
+
+    private readonly IAppDbContext _dbContext;
+    private readonly ICoreUnitRepositories _repositories;
+    private readonly IPhotoStorage _photos;
+
+    public EvidencesServices(IAppDbContext dbContext, ICoreUnitRepositories repositories, IPhotoStorage photos)
+    {
+        _dbContext = dbContext;
+        _repositories = repositories;
+        _photos = photos;
+    }
+
+    private async Task<ICoreUnitRepositories> GetRepositoriesAsync()
+    {
+        await _dbContext.EnsureConnectionAsync();
+        _repositories.SetConnection(_dbContext.Connection, _dbContext.Transaction);
+        return _repositories;
+    }
+
+    #region RegisterEvidenceAsync
+    /// <summary>
+    /// Registers a photo that backs a task. Idempotent by clientId: a retry returns the record already stored.
+    /// The database checks the task is the contractor's, still open, and moves a pending task to in progress.
+    /// </summary>
+    public async Task<IResult<Evidence>> RegisterEvidenceAsync(Evidence evidence, Guid companyId)
+    {
+        if (evidence.Comment is { Length: > MaxCommentLength })
+            return Failure<Evidence>(ErrorCodes.BadUserInput, "The comment exceeds 500 characters.");
+
+        var photoError = await _photos.ValidateAsync(UploadKind.EVIDENCE, evidence.FileKey);
+        if (photoError is not null)
+            return Failure<Evidence>(ErrorCodes.BadUserInput, photoError);
+
+        try
+        {
+            await GetRepositoriesAsync();
+            Guid id = Guid.Empty;
+            await _dbContext.ExecuteInTransactionAsync(async () =>
+            {
+                _repositories.SetConnection(_dbContext.Connection, _dbContext.Transaction);
+                id = await _repositories.EvidencesRepository.RegisterEvidenceAsync(evidence);
+            });
+
+            return await GetByIdAsync(id, companyId, evidence.User.Id);
+        }
+        catch (PostgresException ex) when (ex.SqlState == PostgresErrorCodes.RaiseException)
+        {
+            return ex.MessageText switch
+            {
+                "TASK_NOT_FOUND" => Failure<Evidence>(ErrorCodes.NotFound, "Task not found."),
+                "TASK_NOT_ASSIGNED" => Failure<Evidence>(ErrorCodes.Forbidden, "This task is not assigned to you."),
+                "TASK_CLOSED" => Failure<Evidence>(ErrorCodes.BadUserInput, "The task is completed or cancelled."),
+                "USER_NOT_ALLOWED" => Failure<Evidence>(ErrorCodes.Forbidden, "Only active contractors can register evidence."),
+                _ => throw ex
+            };
+        }
+        catch (ApiException ex) { return Result.Failed<Evidence>(ex.ToError()); }
+    }
+    #endregion
+
+    #region GetEvidencesByCompanyAsync
+    public async Task<IResult<List<Evidence>>> GetEvidencesByCompanyAsync(
+        Guid companyId, ReviewStatusTypeEnum? status = null, Guid? taskId = null)
+    {
+        try
+        {
+            var repositories = await GetRepositoriesAsync();
+            return Result.Success(WithFileUrls(
+                await repositories.EvidencesRepository.GetEvidencesByCompanyAsync(companyId, status, taskId)));
+        }
+        catch (ApiException ex) { return Result.Failed<List<Evidence>>(ex.ToError()); }
+    }
+    #endregion
+
+    #region GetEvidencesByTaskAsync
+    public async Task<IResult<List<Evidence>>> GetEvidencesByTaskAsync(Guid taskId, Guid companyId, Guid? userId = null)
+    {
+        try
+        {
+            var repositories = await GetRepositoriesAsync();
+            if (await repositories.TasksRepository.GetTaskByIdAsync(taskId, companyId, userId) is null)
+                return Failure<List<Evidence>>(ErrorCodes.NotFound, "Task not found.");
+
+            return Result.Success(WithFileUrls(
+                await repositories.EvidencesRepository.GetEvidencesByTaskAsync(taskId, companyId, userId)));
+        }
+        catch (ApiException ex) { return Result.Failed<List<Evidence>>(ex.ToError()); }
+    }
+    #endregion
+
+    #region ReviewEvidenceAsync
+    /// <summary>Approves or rejects an evidence. Rejecting requires a comment.</summary>
+    public async Task<IResult<Evidence>> ReviewEvidenceAsync(
+        Guid id, Guid companyId, Guid reviewerId, bool approve, string? comment)
+    {
+        comment = string.IsNullOrWhiteSpace(comment) ? null : comment.Trim();
+        if (!approve && comment is null)
+            return Failure<Evidence>(ErrorCodes.BadUserInput, "A comment is required to reject an evidence.");
+        if (comment is { Length: > MaxCommentLength })
+            return Failure<Evidence>(ErrorCodes.BadUserInput, "The comment exceeds 500 characters.");
+
+        try
+        {
+            var repositories = await GetRepositoriesAsync();
+            if (await repositories.EvidencesRepository.GetEvidenceByIdAsync(id, companyId) is null)
+                return Failure<Evidence>(ErrorCodes.NotFound, "Evidence not found.");
+
+            var status = approve ? ReviewStatusTypeEnum.APPROVED : ReviewStatusTypeEnum.REJECTED;
+            await _dbContext.ExecuteInTransactionAsync(async () =>
+            {
+                _repositories.SetConnection(_dbContext.Connection, _dbContext.Transaction);
+                await _repositories.EvidencesRepository.ReviewEvidenceAsync(id, companyId, reviewerId, status, comment);
+            });
+
+            return await GetByIdAsync(id, companyId);
+        }
+        catch (ApiException ex) { return Result.Failed<Evidence>(ex.ToError()); }
+    }
+    #endregion
+
+    private async Task<IResult<Evidence>> GetByIdAsync(Guid id, Guid companyId, Guid? userId = null)
+    {
+        var repositories = await GetRepositoriesAsync();
+        var evidence = await repositories.EvidencesRepository.GetEvidenceByIdAsync(id, companyId, userId);
+        if (evidence is null)
+            return Failure<Evidence>(ErrorCodes.NotFound, "Evidence not found.");
+
+        evidence.FileUrl = _photos.BuildUrl(evidence.FileKey);
+        return Result.Success(evidence);
+    }
+
+    private List<Evidence> WithFileUrls(List<Evidence> evidences)
+    {
+        foreach (var evidence in evidences)
+            evidence.FileUrl = _photos.BuildUrl(evidence.FileKey);
+        return evidences;
+    }
+
+    private static IResult<T> Failure<T>(string code, string message) =>
+        Result.Failed<T>(new Error(code, message));
+}

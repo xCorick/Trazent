@@ -14,5 +14,6 @@ namespace Trazent.Api.Core.Implementations.Repositories
         IContractorsRepository ContractorsRepository { get; }
         ITasksRepository TasksRepository { get; }
         IAttendancesRepository AttendancesRepository { get; }
+        IEvidencesRepository EvidencesRepository { get; }
     }
 }

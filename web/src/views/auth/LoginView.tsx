@@ -1,14 +1,15 @@
 import { CameraOutlined, EnvironmentOutlined, SafetyCertificateOutlined } from '@ant-design/icons';
 import { useState } from 'react';
-import { Navigate, useNavigate } from 'react-router-dom';
+import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { Logo } from '@/atoms';
 import { LoginForm } from '@/components';
+import type { LoginCredentials } from '@/components/LoginForm';
 import { env } from '@/config/env';
 import { useAuth } from '@/context/AuthContext';
+import { useCompany } from '@/context/CompanyContext';
 import { demoAccounts } from '@/mocks/demoAccounts';
-import { homeFor } from '@/routes/paths';
+import { paths } from '@/routes/paths';
 import { errorMessage } from '@/services/apiError';
-import type { LoginRequest } from '@/types';
 
 const highlights = [
   { icon: <CameraOutlined />, text: 'Asistencia con foto, GPS y hora del servidor' },
@@ -17,19 +18,24 @@ const highlights = [
 ];
 
 export function LoginView() {
-  const { user, login } = useAuth();
+  const { user, mustChangePassword, login } = useAuth();
+  const { code } = useCompany();
   const navigate = useNavigate();
+  const location = useLocation();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Si se llegó aquí desde una ruta protegida, se regresa a ella después de entrar.
+  const from = (location.state as { from?: string } | null)?.from;
+  const home = from?.startsWith(paths.panel(code)) ? from : paths.panel(code);
 
-  if (user) return <Navigate to={homeFor(user.role)} replace />;
+  if (user) return <Navigate to={mustChangePassword ? paths.changePassword(code) : home} replace />;
 
-  const handleSubmit = async (values: LoginRequest) => {
+  const handleSubmit = async (values: LoginCredentials) => {
     setLoading(true);
     setError(null);
     try {
-      const loggedUser = await login(values);
-      navigate(homeFor(loggedUser.role), { replace: true });
+      await login({ ...values, companyCode: code });
+      navigate(home, { replace: true });
     } catch (err) {
       setError(errorMessage(err));
       setLoading(false);
@@ -78,6 +84,9 @@ export function LoginView() {
           </div>
           <h2>Inicia sesión</h2>
           <p className="tz-login__subtitle">Usa la cuenta que te dio tu empresa.</p>
+          <p className="tz-login__company">
+            Empresa: <strong>{code}</strong> · <Link to={paths.root}>Cambiar empresa</Link>
+          </p>
           <LoginForm
             onSubmit={(values) => void handleSubmit(values)}
             loading={loading}

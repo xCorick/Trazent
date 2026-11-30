@@ -19,9 +19,8 @@ Si algún nombre cambia en la API, solo se ajusta el `api.ts` del dominio en la 
 `mobile/src/services/index.ts`. Las decisiones citadas (`D-xx`, `P-xx`) están en `PROJECT_CONTEXT.md`; los supuestos
 (`S-xx`), en `CURRENT_TASK.md`.
 
-> **Pendiente de confirmar con María:** cómo viaja el código de empresa (S-01) y su formato (S-02). Lo marcado con
-> _(S-01)_ o _(S-02)_ en este documento es una propuesta; los clientes la implementan en un solo archivo para poder
-> cambiarla sin costo.
+> El código de empresa viaja como se propuso en S-01 (encabezado `X-Company-Code` y `companyCode` en el login) y con
+> el formato de S-02. La API ya lo implementa así.
 
 ## Multiempresa
 
@@ -52,7 +51,7 @@ formato inválido o que no está en el catálogo responde `NOT_FOUND` con el men
 | Usuario y empresa | **Nunca** llegan en el input: la API toma `user_id`, rol y `company_id` del token                                                                     |
 | Nombres           | **lowerCamelCase**, sin sufijo `Async`, dentro del campo de su dominio: `tasks.mine`, `sites.create`, `auth.changePassword` (D-13)                    |
 | Campos            | camelCase, iguales a `src/types/domain.ts` de web y móvil (`radiusMeters`, `capturedAtDevice`)                                                        |
-| Enums del dominio | Como **`Int`** (el mismo `smallint` de la base), no como enum de GraphQL: los clientes usan enums numéricos (`Role.Admin = 0`)                        |
+| Enums del dominio | `role` y `status` de usuario como **enum de GraphQL** (texto: `ADMIN`, `ACTIVE`…); el resto como **`Int`**, con el mismo `smallint` de la base (D-29) |
 | Revisiones        | Campos planos `reviewStatus`, `reviewerName`, `reviewerComment`, `reviewedAt` en evidencias y asistencias; nunca un objeto `review` (D-20)            |
 | Identificadores   | `ID` (UUID como texto)                                                                                                                                |
 | Fechas            | Texto ISO 8601 con zona horaria (`2026-11-20T15:04:05Z`)                                                                                              |
@@ -62,8 +61,8 @@ formato inválido o que no está en el catálogo responde `NOT_FOUND` con el men
 
 | Campo                                   | Valores                                                  |
 | --------------------------------------- | -------------------------------------------------------- |
-| `role`                                  | 0 administrador · 1 supervisor · 2 contratista           |
-| `status` (usuario)                      | 0 activo · 1 inactivo · 2 suspendido                     |
+| `role`                                  | `ADMIN` · `SUPERVISOR` · `CONTRACTOR` (texto)            |
+| `status` (usuario)                      | `ACTIVE` · `INACTIVE` · `SUSPENDED` (texto)              |
 | `status` (tarea)                        | 0 pendiente · 1 en progreso · 2 completada · 3 cancelada |
 | `reviewStatus` (evidencia y asistencia) | 0 pendiente · 1 aprobada o aceptada · 2 rechazada        |
 | `verificationMethod` (asistencia)       | 0 evidencia en la app · 1 en persona · 2 otro            |

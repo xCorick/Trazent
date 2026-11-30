@@ -1,9 +1,11 @@
 import type { User } from '@/types';
 
-/** Sesión guardada en el navegador (tokens + usuario). */
+/** Sesión guardada en el navegador. Pertenece a una sola empresa (D-24). */
 export interface StoredSession {
+  companyCode: string;
   accessToken: string;
   refreshToken: string;
+  mustChangePassword: boolean;
   user: User;
 }
 
@@ -13,7 +15,11 @@ export const tokenStorage = {
   read(): StoredSession | null {
     try {
       const raw = localStorage.getItem(KEY);
-      return raw ? (JSON.parse(raw) as StoredSession) : null;
+      if (!raw) return null;
+      const session = JSON.parse(raw) as Partial<StoredSession>;
+      // Sesiones guardadas antes de multiempresa no traen la empresa: se descartan.
+      if (!session.companyCode || !session.refreshToken || !session.user) return null;
+      return session as StoredSession;
     } catch {
       return null;
     }

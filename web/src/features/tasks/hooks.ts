@@ -7,8 +7,6 @@ import { taskService } from './api';
 export const useTasks = (query: TaskQuery = {}) =>
   useQuery({ queryKey: queryKeys.tasks(query), queryFn: () => taskService.list(query) });
 
-export const useMyTasks = () => useQuery({ queryKey: queryKeys.myTasks, queryFn: taskService.mine });
-
 export const useTask = (id: string | undefined) =>
   useQuery({
     queryKey: queryKeys.task(id ?? ''),

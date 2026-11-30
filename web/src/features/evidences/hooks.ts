@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
-import type { EvidenceQuery, ReviewEvidenceRequest, UploadEvidenceRequest } from '@/types';
+import type { EvidenceQuery, ReviewEvidenceRequest } from '@/types';
 import { queryKeys } from '@/services/queryKeys';
 import { evidenceService } from './api';
 
@@ -14,14 +14,6 @@ function useInvalidateEvidenceData() {
     void queryClient.invalidateQueries({ queryKey: ['tasks'] });
     void queryClient.invalidateQueries({ queryKey: queryKeys.dashboard });
   };
-}
-
-export function useUploadEvidence() {
-  const invalidate = useInvalidateEvidenceData();
-  return useMutation({
-    mutationFn: (request: UploadEvidenceRequest) => evidenceService.upload(request),
-    onSuccess: invalidate,
-  });
 }
 
 export function useReviewEvidence() {

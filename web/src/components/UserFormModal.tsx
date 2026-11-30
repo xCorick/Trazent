@@ -3,6 +3,15 @@ import { useEffect } from 'react';
 import { Role } from '@/types';
 import type { CreateUserRequest, User } from '@/types';
 import { roleLabel } from '@/utils/format';
+import {
+  MAX_LENGTH,
+  emailRules,
+  formatPhone,
+  personNameRules,
+  phoneDigits,
+  phoneRules,
+  upperText,
+} from '@/utils/validation';
 
 interface UserFormModalProps {
   open: boolean;
@@ -32,7 +41,7 @@ export function UserFormModal({ open, user, loading, onCancel, onSubmit }: UserF
         fullName: user.fullName,
         email: user.email,
         role: user.role,
-        phoneNumber: user.phoneNumber,
+        phoneNumber: formatPhone(user.phoneNumber),
         specialty: user.specialty,
       });
     } else {
@@ -42,7 +51,16 @@ export function UserFormModal({ open, user, loading, onCancel, onSubmit }: UserF
   }, [open, user, form]);
 
   const handleFinish = async (values: CreateUserRequest) => {
-    const saved = await onSubmit(values);
+    // El teléfono se guarda como 10 dígitos; el formato «662 123 4567» es solo para verlo.
+    const phone = phoneDigits(values.phoneNumber);
+    const saved = await onSubmit({
+      ...values,
+      fullName: upperText(values.fullName) ?? '',
+      // El correo no se pasa a mayúsculas: se guarda tal como se escribió.
+      email: values.email.trim(),
+      phoneNumber: phone === '' ? undefined : phone,
+      specialty: values.role === Role.Contractor ? upperText(values.specialty) : undefined,
+    });
     if (saved) form.resetFields();
   };
 
@@ -59,38 +77,55 @@ export function UserFormModal({ open, user, loading, onCancel, onSubmit }: UserF
       width={560}
     >
       <Form<CreateUserRequest> form={form} layout="vertical" requiredMark="optional" onFinish={handleFinish}>
-        <Form.Item
-          name="fullName"
-          label="Nombre completo"
-          rules={[
-            { required: true, message: 'Escribe el nombre.' },
-            { max: 150, message: 'Máximo 150 caracteres.' },
-          ]}
-        >
-          <Input placeholder="Ej. Carlos Ruiz" autoComplete="off" />
+        <Form.Item name="fullName" label="Nombre completo" rules={personNameRules}>
+          <Input
+            placeholder="Ej. Carlos Ruiz"
+            autoComplete="off"
+            maxLength={MAX_LENGTH.fullName}
+            className="tz-uppercase"
+          />
         </Form.Item>
         <Form.Item
           name="email"
           label="Correo electrónico"
           extra={isEdit ? undefined : 'Con este correo iniciará sesión.'}
-          rules={[
-            { required: true, message: 'Escribe el correo.' },
-            { type: 'email', message: 'El correo no es válido.' },
-          ]}
+          normalize={(value?: string) => value?.replace(/\s/g, '')}
+          rules={emailRules}
         >
-          <Input placeholder="nombre@empresa.com" autoComplete="off" />
+          <Input type="email" placeholder="nombre@empresa.com" autoComplete="off" maxLength={MAX_LENGTH.email} />
         </Form.Item>
         <div className="tz-form-row">
           <Form.Item name="role" label="Rol" rules={[{ required: true, message: 'Elige el rol.' }]}>
             <Select options={roleOptions} />
           </Form.Item>
-          <Form.Item name="phoneNumber" label="Teléfono">
-            <Input placeholder="Opcional" />
+          <Form.Item
+            name="phoneNumber"
+            label="Teléfono"
+            normalize={(value?: string) => formatPhone(value)}
+            rules={phoneRules}
+            validateTrigger="onBlur"
+          >
+            <Input
+              type="tel"
+              inputMode="numeric"
+              autoComplete="tel-national"
+              placeholder="Opcional · 662 123 4567"
+              maxLength={12}
+            />
           </Form.Item>
         </div>
         {role === Role.Contractor && (
-          <Form.Item name="specialty" label="Especialidad">
-            <Input placeholder="Ej. Limpieza, seguridad, mantenimiento" maxLength={100} />
+          <Form.Item
+            name="specialty"
+            label="Especialidad"
+            rules={[{ max: MAX_LENGTH.specialty, message: `Máximo ${MAX_LENGTH.specialty} caracteres.` }]}
+          >
+            <Input
+              placeholder="Ej. Limpieza, seguridad, mantenimiento"
+              maxLength={MAX_LENGTH.specialty}
+              showCount
+              className="tz-uppercase"
+            />
           </Form.Item>
         )}
         {!isEdit && (

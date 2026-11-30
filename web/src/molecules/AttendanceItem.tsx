@@ -1,6 +1,6 @@
 import { CloudSyncOutlined, LoginOutlined, LogoutOutlined, WarningOutlined } from '@ant-design/icons';
 import { GeofenceTag, StatusTag, UserAvatar } from '@/atoms';
-import { AttendanceType, ReviewDecision, SyncStatus } from '@/types';
+import { AttendanceType, ReviewStatus, SyncStatus } from '@/types';
 import type { Attendance } from '@/types';
 import { formatTime } from '@/utils/format';
 
@@ -43,14 +43,10 @@ export function AttendanceItem({ attendance, showUser = true }: AttendanceItemPr
               Capturada sin conexión
             </StatusTag>
           )}
-          {attendance.review ? (
-            attendance.review.decision === ReviewDecision.Accepted ? (
-              <StatusTag tone="blue">Aceptada</StatusTag>
-            ) : (
-              <StatusTag tone="red">Rechazada</StatusTag>
-            )
-          ) : (
-            attendance.requiresReview && <StatusTag tone="orange">Requiere revisión</StatusTag>
+          {attendance.reviewStatus === ReviewStatus.Approved && <StatusTag tone="blue">Aceptada</StatusTag>}
+          {attendance.reviewStatus === ReviewStatus.Rejected && <StatusTag tone="red">Rechazada</StatusTag>}
+          {attendance.reviewStatus === ReviewStatus.Pending && attendance.requiresReview && (
+            <StatusTag tone="orange">Requiere revisión</StatusTag>
           )}
         </div>
       </div>

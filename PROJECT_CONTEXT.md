@@ -177,14 +177,13 @@ Estas reglas aplican a todo cambio. Un PR que las rompa no se aprueba.
 | D-25 | Mientras un usuario tenga contraseña temporal, toda operación distinta de `auth.changePassword` responde `FORBIDDEN`; `auth.login` devuelve `mustChangePassword` | Hace cumplir D-17 desde la API, no solo en los clientes       |
 | D-26 | Las fotos se guardan en Cloudinary bajo `trazent/<código de empresa>/...`                                                                                        | Las fotos de cada empresa quedan separadas, como sus bases    |
 | D-27 | `DashboardSummary` agrega `pendingAttendances` (todas las asistencias pendientes) junto a `requiresReview`                                                       | Es el conteo aparte que pide D-14                             |
+| D-28 | El catálogo de empresas vive en la configuración de la API: `Tenants:<código>:ConnectionString` (en Render, `Tenants__<código>__ConnectionString`). Resuelve P-10 | Sin base extra; el alta de empresas ya es manual              |
 
 ## 9. Decisiones pendientes
 
 Mientras una decisión esté pendiente, no se implementa la parte que depende de ella.
 
-| ID   | Pregunta                                                                                                                  | Decide | Afecta a        |
-| ---- | ------------------------------------------------------------------------------------------------------------------------- | ------ | --------------- |
-| P-10 | ¿Dónde vive el catálogo de empresas (código → cadena de conexión): una base central pequeña o la configuración de Render? | María  | API, despliegue |
+No hay decisiones pendientes. P-10 se resolvió con D-28 (2026-11-28).
 
 ### Cambios que exigen las decisiones aprobadas
 

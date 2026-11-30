@@ -2,7 +2,6 @@ import dayjs from 'dayjs';
 import {
   AttendanceType,
   GeofenceStatus,
-  ReviewDecision,
   ReviewStatus,
   Role,
   SyncStatus,
@@ -21,7 +20,12 @@ import { photoPlaceholder } from '@/utils/placeholder';
 
 export interface MockUser extends User {
   password: string;
+  /** Usuarios creados desde el panel: deben cambiar la contraseña temporal (D-17). */
+  mustChangePassword?: boolean;
 }
+
+/** Única empresa válida en modo simulado (S-03). */
+export const MOCK_COMPANY_CODE = 'demo';
 
 const COMPANY_ID = 'c0000000-0000-0000-0000-000000000001';
 const today = (hour: number, minute: number) => dayjs().hour(hour).minute(minute).second(0).toISOString();
@@ -157,12 +161,10 @@ export const attendances: Attendance[] = [
     geofenceStatus: GeofenceStatus.Inside,
     syncStatus: SyncStatus.Online,
     requiresReview: false,
-    review: {
-      decision: ReviewDecision.Accepted,
-      verificationMethod: VerificationMethod.AppEvidence,
-      reviewerName: 'Laura Méndez',
-      reviewedAt: today(8, 10),
-    },
+    reviewStatus: ReviewStatus.Approved,
+    verificationMethod: VerificationMethod.AppEvidence,
+    reviewerName: 'Laura Méndez',
+    reviewedAt: today(8, 10),
   },
   {
     id: 'a-2',
@@ -183,6 +185,7 @@ export const attendances: Attendance[] = [
     geofenceStatus: GeofenceStatus.Inside,
     syncStatus: SyncStatus.Online,
     requiresReview: false,
+    reviewStatus: ReviewStatus.Pending,
   },
   {
     id: 'a-3',
@@ -203,6 +206,7 @@ export const attendances: Attendance[] = [
     geofenceStatus: GeofenceStatus.Outside,
     syncStatus: SyncStatus.SyncedFromOffline,
     requiresReview: true,
+    reviewStatus: ReviewStatus.Pending,
   },
 ];
 
@@ -377,13 +381,11 @@ function buildHistory(): Attendance[] {
           geofenceStatus: outside ? GeofenceStatus.Outside : GeofenceStatus.Inside,
           syncStatus: offline ? SyncStatus.SyncedFromOffline : SyncStatus.Online,
           requiresReview: outside,
-          review: {
-            decision: rejected ? ReviewDecision.Rejected : ReviewDecision.Accepted,
-            verificationMethod: outside ? VerificationMethod.InPerson : VerificationMethod.AppEvidence,
-            comment: rejected ? 'No se encontraba en el sitio.' : undefined,
-            reviewerName: 'Laura Méndez',
-            reviewedAt: time.add(2, 'hour').toISOString(),
-          },
+          reviewStatus: rejected ? ReviewStatus.Rejected : ReviewStatus.Approved,
+          verificationMethod: outside ? VerificationMethod.InPerson : VerificationMethod.AppEvidence,
+          reviewerComment: rejected ? 'No se encontraba en el sitio.' : undefined,
+          reviewerName: 'Laura Méndez',
+          reviewedAt: time.add(2, 'hour').toISOString(),
         });
       });
     });

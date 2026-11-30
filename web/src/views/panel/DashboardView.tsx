@@ -10,6 +10,7 @@ import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { EvidenceReviewModal } from '@/components';
 import { useAuth } from '@/context/AuthContext';
+import { useCompany } from '@/context/CompanyContext';
 import { useTodayAttendances } from '@/features/attendance';
 import { useDashboardSummary } from '@/features/dashboard';
 import { useEvidences, useReviewEvidence } from '@/features/evidences';
@@ -22,6 +23,7 @@ import { firstName, formatToday } from '@/utils/format';
 
 export function DashboardView() {
   const { user } = useAuth();
+  const { code } = useCompany();
   const navigate = useNavigate();
   const { message } = App.useApp();
   const summary = useDashboardSummary();
@@ -120,7 +122,7 @@ export function DashboardView() {
           <Card className="tz-card">
             <SectionTitle
               action={
-                <Button type="link" onClick={() => navigate(paths.panelEvidences)}>
+                <Button type="link" onClick={() => navigate(paths.panelEvidences(code))}>
                   Ver todas
                 </Button>
               }

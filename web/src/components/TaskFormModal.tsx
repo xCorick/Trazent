@@ -2,6 +2,7 @@ import { DatePicker, Form, Input, Modal, Select } from 'antd';
 import dayjs from 'dayjs';
 import type { Dayjs } from 'dayjs';
 import type { CreateTaskRequest, Site, User } from '@/types';
+import { MAX_LENGTH, requiredText, upperMultiline, upperText } from '@/utils/validation';
 
 interface TaskFormValues {
   title: string;
@@ -27,8 +28,8 @@ export function TaskFormModal({ open, sites, contractors, loading, onCancel, onS
 
   const handleFinish = async (values: TaskFormValues) => {
     const created = await onSubmit({
-      title: values.title,
-      description: values.description,
+      title: upperText(values.title) ?? '',
+      description: upperMultiline(values.description),
       siteId: values.siteId,
       assignedToId: values.assignedToId,
       dueAt: values.dueAt?.toISOString(),
@@ -59,18 +60,24 @@ export function TaskFormModal({ open, sites, contractors, loading, onCancel, onS
           name="title"
           label="Título"
           rules={[
-            { required: true, message: 'Escribe el título de la tarea.' },
-            { max: 150, message: 'Máximo 150 caracteres.' },
+            ...requiredText('Escribe el título de la tarea.', MAX_LENGTH.taskTitle),
+            { min: 3, message: 'Escribe al menos 3 caracteres.' },
           ]}
         >
-          <Input placeholder="Ej. Limpieza del área B" />
+          <Input
+            placeholder="Ej. Limpieza del área B"
+            maxLength={MAX_LENGTH.taskTitle}
+            showCount
+            className="tz-uppercase"
+          />
         </Form.Item>
         <Form.Item name="description" label="Instrucciones">
           <Input.TextArea
             rows={3}
             placeholder="Qué debe hacer y qué debe mostrar la foto de evidencia"
-            maxLength={500}
+            maxLength={MAX_LENGTH.taskDescription}
             showCount
+            className="tz-uppercase"
           />
         </Form.Item>
         <div className="tz-form-row">
@@ -93,7 +100,18 @@ export function TaskFormModal({ open, sites, contractors, loading, onCancel, onS
             <Select placeholder="Selecciona" options={sites.map((s) => ({ value: s.id, label: s.name }))} />
           </Form.Item>
         </div>
-        <Form.Item name="dueAt" label="Fecha límite">
+        <Form.Item
+          name="dueAt"
+          label="Fecha límite"
+          rules={[
+            {
+              validator: (_, value?: Dayjs) =>
+                !value || value.isAfter(dayjs())
+                  ? Promise.resolve()
+                  : Promise.reject(new Error('La fecha límite debe ser posterior a este momento.')),
+            },
+          ]}
+        >
           <DatePicker
             showTime={{ format: 'HH:mm', minuteStep: 15 }}
             format="DD/MM/YYYY HH:mm"

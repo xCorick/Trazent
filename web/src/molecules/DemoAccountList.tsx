@@ -1,4 +1,4 @@
-import { DesktopOutlined, MobileOutlined } from '@ant-design/icons';
+import { DesktopOutlined } from '@ant-design/icons';
 import type { DemoAccount } from '@/mocks/demoAccounts';
 
 interface DemoAccountListProps {
@@ -21,7 +21,9 @@ export function DemoAccountList({ accounts, onSelect, disabled }: DemoAccountLis
             onClick={() => onSelect(account)}
             disabled={disabled}
           >
-            <span className="tz-demo__icon">{account.app === 'panel' ? <DesktopOutlined /> : <MobileOutlined />}</span>
+            <span className="tz-demo__icon">
+              <DesktopOutlined />
+            </span>
             <span className="tz-demo__text">
               <strong>{account.label}</strong>
               <small>{account.description}</small>

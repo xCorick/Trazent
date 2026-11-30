@@ -4,8 +4,11 @@ import { DemoAccountList } from '@/molecules';
 import type { DemoAccount } from '@/mocks/demoAccounts';
 import type { LoginRequest } from '@/types';
 
+/** Lo que escribe el usuario; el código de empresa sale de la ruta. */
+export type LoginCredentials = Omit<LoginRequest, 'companyCode'>;
+
 interface LoginFormProps {
-  onSubmit: (values: LoginRequest) => void;
+  onSubmit: (values: LoginCredentials) => void;
   loading: boolean;
   error?: string | null;
   /** Solo en el prototipo (modo mock). */
@@ -13,7 +16,7 @@ interface LoginFormProps {
 }
 
 export function LoginForm({ onSubmit, loading, error, demoAccounts }: LoginFormProps) {
-  const [form] = Form.useForm<LoginRequest>();
+  const [form] = Form.useForm<LoginCredentials>();
 
   const fillDemo = (account: DemoAccount) => {
     form.setFieldsValue({ email: account.email, password: account.password });
@@ -22,7 +25,7 @@ export function LoginForm({ onSubmit, loading, error, demoAccounts }: LoginFormP
 
   return (
     <>
-      <Form<LoginRequest>
+      <Form<LoginCredentials>
         form={form}
         layout="vertical"
         requiredMark={false}

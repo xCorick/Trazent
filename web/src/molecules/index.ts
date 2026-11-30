@@ -5,7 +5,6 @@ export { EmptyState } from './EmptyState';
 export { TaskCard } from './TaskCard';
 export { EvidenceCard } from './EvidenceCard';
 export { AttendanceItem } from './AttendanceItem';
-export { PhotoPicker } from './PhotoPicker';
 export { DemoAccountList } from './DemoAccountList';
 export { GeofencePreview } from './GeofencePreview';
 export { SiteCard } from './SiteCard';

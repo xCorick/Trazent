@@ -1,16 +1,17 @@
-# Trazent · Prototipo PWA + móvil
+# Trazent · Panel web (PWA)
 
-Prototipo navegable de Trazent hecho con **React 19 + TypeScript + Vite + Ant Design 5**.
-Sirve para presentar el diseño y, a la vez, es la plantilla de la PWA real: la estructura,
-los servicios y los tipos ya están listos para conectarse a la API.
+Panel de administración y supervisión de Trazent, hecho con **React 19 + TypeScript + Vite + Ant Design 5**. Es una
+PWA instalable que se conecta a la API GraphQL o, para desarrollar y presentar, a datos simulados.
 
-- **Panel web (PWA):** administrador y supervisor. Inicio con indicadores, asignación de tareas, revisión de
-  evidencias y reportes de asistencia (con exportación a CSV).
+- **Panel (administrador y supervisor):** inicio con indicadores, asignación de tareas, revisión de evidencias y
+  reportes de asistencia (con exportación a CSV).
 - **Administración (solo administrador):** alta, edición y desactivación de usuarios, y sitios de trabajo con su
   geocerca (centro y radio).
-- **App del contratista (simulada):** registro de asistencia con foto y ubicación, mis tareas y carga de evidencias.
-  Es una web responsiva normal: se ve como app móvil al abrirla en el teléfono o con la vista de dispositivo del
-  inspector del navegador (F12 → Ctrl+Shift+M). En producción será React Native + Expo.
+- **Multiempresa:** cada empresa tiene su propia base de datos (D-21). El panel toma la empresa de la ruta
+  (`/<código>/panel`, D-23) y la envía en cada petición con el encabezado `X-Company-Code`.
+
+Los contratistas no usan el panel: registran asistencia y evidencias en la app móvil. Si un contratista intenta entrar
+aquí, el panel lo rechaza con un aviso.
 
 ## Cómo correrlo
 
@@ -23,10 +24,10 @@ yarn install
 yarn dev:web
 ```
 
-Abre <http://localhost:5173>. Para probar la vista móvil desde un teléfono en la misma red:
-`yarn workspace trazent-web dev --host` y entra a la IP que muestra la terminal.
+Abre <http://localhost:5173>, escribe el código de la empresa (en modo simulado, `demo`) y entra.
 
-Comandos de este workspace (desde la raíz, con `yarn workspace trazent-web <comando>`, o desde esta carpeta con `yarn <comando>`):
+Comandos de este workspace (desde la raíz, con `yarn workspace trazent-web <comando>`, o desde esta carpeta con
+`yarn <comando>`):
 
 | Comando             | Qué hace                                                                      |
 | ------------------- | ----------------------------------------------------------------------------- |
@@ -36,94 +37,96 @@ Comandos de este workspace (desde la raíz, con `yarn workspace trazent-web <com
 | `typecheck`         | Solo revisa los tipos de TypeScript                                           |
 | `lint` / `lint:fix` | Revisa el código con ESLint / corrige lo que se pueda automáticamente         |
 
-El formato (Prettier), Husky, lint-staged y el CI se configuran en la raíz del monorepo.
-ESLint (`eslint.config.js`) sí vive aquí, porque cada proyecto tiene sus propias reglas.
+El formato (Prettier), Husky, lint-staged y el CI se configuran en la raíz del monorepo. ESLint
+(`eslint.config.js`) sí vive aquí, porque cada proyecto tiene sus propias reglas.
 
-## Cuentas de demostración
+## Rutas
 
-En la pantalla de inicio de sesión hay accesos rápidos. Todas usan la contraseña `demo1234`.
+| Pantalla           | Ruta                            | Administrador | Supervisor |
+| ------------------ | ------------------------------- | :-----------: | :--------: |
+| Elegir empresa     | `/`                             |       ✓       |     ✓      |
+| Inicio de sesión   | `/<empresa>/login`              |       ✓       |     ✓      |
+| Cambiar contraseña | `/<empresa>/cambiar-contrasena` |       ✓       |     ✓      |
+| Inicio             | `/<empresa>/panel`              |       ✓       |     ✓      |
+| Tareas             | `/<empresa>/panel/tareas`       |       ✓       |     ✓      |
+| Evidencias         | `/<empresa>/panel/evidencias`   |       ✓       |     ✓      |
+| Reportes           | `/<empresa>/panel/reportes`     |       ✓       |     ✓      |
+| Usuarios           | `/<empresa>/panel/usuarios`     |       ✓       |            |
+| Sitios y geocercas | `/<empresa>/panel/sitios`       |       ✓       |            |
 
-| Rol           | Correo                   | Abre                                                   |
-| ------------- | ------------------------ | ------------------------------------------------------ |
-| Administrador | `admin@trazent.mx`       | Panel web con Usuarios y Sitios y geocercas (`/panel`) |
-| Supervisor    | `supervisor@trazent.mx`  | Panel web: tareas, evidencias y reportes (`/panel`)    |
-| Contratista   | `contratista@trazent.mx` | App del contratista (`/movil`)                         |
+## Sesión
 
-| Pantalla           | Ruta                | Administrador | Supervisor |
-| ------------------ | ------------------- | :-----------: | :--------: |
-| Inicio             | `/panel`            |       ✓       |     ✓      |
-| Tareas             | `/panel/tareas`     |       ✓       |     ✓      |
-| Evidencias         | `/panel/evidencias` |       ✓       |     ✓      |
-| Reportes           | `/panel/reportes`   |       ✓       |     ✓      |
-| Usuarios           | `/panel/usuarios`   |       ✓       |            |
-| Sitios y geocercas | `/panel/sitios`     |       ✓       |            |
+- **Una sesión por empresa (D-24).** Si abres la ruta de otra empresa, el panel cierra la sesión actual y pide entrar
+  de nuevo.
+- **Restaurar al abrir.** Con la API real, al abrir el panel se llama a `auth.refresh` con el refresh token guardado:
+  trae tokens nuevos y el usuario actualizado de la base. Si falla, se pide iniciar sesión. Sin red, se conserva la
+  sesión guardada.
+- **Renovación automática.** El access token se renueva antes de vencer, leyendo su `exp`. Si la API lo rechaza
+  (`UNAUTHENTICATED` o `ACCESS_DENIED`), se renueva una vez y se repite la petición; si la renovación falla, se cierra
+  la sesión.
+- **Contraseña temporal (D-17, D-25).** Si el login trae `mustChangePassword`, el panel solo muestra la pantalla para
+  crear una contraseña propia. También se puede cambiar desde el menú del usuario.
 
-Los datos simulados viven en memoria: se reinician al recargar la página. Lo que hace el contratista
-(una evidencia nueva, una asistencia) aparece en el panel del supervisor sin recargar.
+Todo esto vive en `src/services` (`session.ts`, `graphql.ts`, `transport.ts`) y `src/context/AuthContext.tsx`.
 
-**Para la demo:** entra como contratista, sube una evidencia en una tarea, cierra sesión, entra como
-supervisor y apruébala o recházala desde _Evidencias_. En el registro de asistencia puedes simular una
-ubicación dentro o fuera de la geocerca, y con el botón «En línea» de la cabecera, la pérdida de señal.
+## Modo simulado
 
-**Demo de administración:** entra como administrador, crea un contratista en _Usuarios_ (se muestra su
-contraseña temporal), crea un sitio en _Sitios y geocercas_ y asígnale una tarea. Un usuario desactivado ya
-no puede iniciar sesión, y un sitio inactivo deja de aparecer al asignar tareas.
+Con `VITE_USE_MOCKS=true` el panel usa `src/mocks` y no llama a la API. Solo acepta la empresa `demo` y estas cuentas,
+todas con la contraseña `demo1234`:
+
+| Rol           | Correo                  |
+| ------------- | ----------------------- |
+| Administrador | `admin@trazent.mx`      |
+| Supervisor    | `supervisor@trazent.mx` |
+
+Los datos viven en memoria: se reinician al recargar la página. Un usuario creado desde _Usuarios_ entra con su
+contraseña temporal y el panel le pide cambiarla.
+
+## Conectar a la API real
+
+1. Copia `.env.example` como `.env`.
+2. Pon la URL de la API en `VITE_API_URL` (en local, `http://localhost:57930`) y cambia `VITE_USE_MOCKS=false`.
+3. Entra por `http://localhost:5173/<código>`, con un código que exista en `Tenants` de la configuración de la API.
+4. La API debe permitir el origen del panel en `Cors:AllowedOrigins` (`http://localhost:5173`).
+
+Las consultas GraphQL están en el `api.ts` de cada dominio (`src/features`) y siguen el contrato de
+[`docs/api-graphql.md`](../docs/api-graphql.md). Si la API cambia un nombre, solo se ajusta ese archivo.
+
+Enums de `src/types/domain.ts`: `Role` y `UserStatus` son texto (`ADMIN`, `ACTIVE`…), como los devuelve la API; el
+resto (`TaskStatus`, `ReviewStatus`, `GeofenceStatus`, etc.) son números con el mismo valor que la base de datos.
 
 ## Estructura (diseño atómico)
 
 ```
 src/
 ├─ atoms/          Piezas mínimas: Logo, etiquetas de estado, avatar, ícono
-├─ molecules/      Combinaciones de átomos: tarjetas, encabezados, selector de foto
-├─ components/     Organismos: layout del panel, formularios, tabla, modales
-│  └─ mobile/      PROTOTIPO MÓVIL: cabecera de la app y barra inferior
+├─ molecules/      Combinaciones de átomos: tarjetas, encabezados
+├─ components/     Organismos: layout del panel, formularios, tablas, modales
 ├─ views/          Pantallas completas, una por ruta
-│  ├─ auth/        Inicio de sesión
-│  ├─ panel/       Panel web
-│  └─ mobile/      PROTOTIPO MÓVIL
-├─ routes/         Rutas, protección por rol y paths
+│  ├─ auth/        Elegir empresa, inicio de sesión y cambio de contraseña
+│  └─ panel/       Panel web
+├─ routes/         Rutas, protección por rol y paths por empresa
 ├─ features/       Datos por dominio: api.ts (llamadas a la API) + hooks.ts (TanStack Query)
 │  └─ tasks/ evidences/ attendance/ dashboard/ catalogs/ admin/ reports/ auth/
-├─ services/       Compartido: cliente HTTP, errores, sesión, llaves de caché
-├─ mocks/          Base de datos y API simulada del prototipo
-├─ context/        Sesión del usuario
+├─ services/       Compartido: cliente GraphQL, sesión y renovación de tokens, errores, llaves de caché
+├─ mocks/          Base de datos y API simulada
+├─ context/        Sesión del usuario (AuthContext) y empresa de la ruta (CompanyContext)
 ├─ types/          Modelos del dominio y DTOs de la API
 ├─ theme/          Colores y tema de Ant Design
-├─ utils/          Formatos, geocerca, imágenes, ids
+├─ utils/          Formatos, geocerca, código de empresa
 └─ styles/         CSS global y responsivo
 ```
 
 Organización híbrida:
 
-- **Interfaz con diseño atómico:** `views` → `components` → `molecules` → `atoms`. Las seis pantallas del panel
-  comparten la mayoría de sus piezas visuales.
-- **Datos por dominio en `src/features`:** cada dominio tiene `api.ts` (llamadas a la API) y `hooks.ts` (lecturas y
-  mutaciones con TanStack Query), y se importa desde su carpeta: `import { useTasks } from '@/features/tasks'`.
+- **Interfaz con diseño atómico:** `views` → `components` → `molecules` → `atoms`. Las pantallas del panel comparten
+  la mayoría de sus piezas visuales.
+- **Datos por dominio en `src/features`:** cada dominio tiene `api.ts` y `hooks.ts`, y se importa desde su carpeta:
+  `import { useTasks } from '@/features/tasks'`.
 
 Las vistas nunca llaman a la API directamente: usan los hooks de `features`, que usan su `api.ts`.
 
-## Pasar a la API real
+## Pendientes conocidos
 
-1. Copia `.env.example` como `.env`.
-2. Pon la URL de la API en `VITE_API_URL` y cambia `VITE_USE_MOCKS=false`.
-3. Las consultas GraphQL están en el `api.ts` de cada dominio (`src/features`) y siguen el contrato de
-   [`docs/api-graphql.md`](../docs/api-graphql.md). Si la API cambia un nombre, solo se ajusta ese archivo.
-
-Los enums de `src/types/domain.ts` usan los mismos valores smallint que la base de datos
-(`Role`, `TaskStatus`, `ReviewStatus`, `GeofenceStatus`, etc.), así que la API puede devolverlos tal cual.
-
-Pendientes conocidos para la versión real:
-
-- Renovar el access token con el refresh token ante `UNAUTHENTICATED` (`src/services/graphql.ts`, marcado con TODO).
+- `reports.attendance` todavía no existe en la API: con la API real, _Reportes_ muestra un aviso en lugar de la tabla.
 - Quitar las cuentas de demostración (`src/mocks/demoAccounts.ts`) y, al final, la carpeta `src/mocks`.
-
-## Quitar la parte móvil
-
-Todo lo móvil está marcado con el comentario `PROTOTIPO MÓVIL`:
-
-1. Borra `src/views/mobile/` y `src/components/mobile/`.
-2. En `src/routes/AppRouter.tsx`, elimina el bloque de rutas `/movil` y sus imports.
-3. En `src/routes/paths.ts`, elimina las rutas `mobile*` y ajusta `homeFor`.
-4. En `src/styles/global.css`, elimina la sección «prototipo móvil» (hasta antes de «administración»).
-
-Los átomos y moléculas se quedan: el panel también usa `TaskCard`, `EvidenceCard` y `AttendanceItem`, y `PhotoPicker` servirá para la PWA real.

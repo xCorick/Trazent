@@ -1,20 +1,17 @@
-import { Role } from '@/types';
-
+/**
+ * Rutas del panel. Todas viven bajo la empresa (`/:empresa/...`, D-23), excepto la raíz,
+ * donde se escribe el código de la empresa.
+ */
 export const paths = {
-  login: '/login',
-  panel: '/panel',
-  panelTasks: '/panel/tareas',
-  panelEvidences: '/panel/evidencias',
-  panelReports: '/panel/reportes',
+  root: '/',
+  company: (code: string) => `/${code}`,
+  login: (code: string) => `/${code}/login`,
+  changePassword: (code: string) => `/${code}/cambiar-contrasena`,
+  panel: (code: string) => `/${code}/panel`,
+  panelTasks: (code: string) => `/${code}/panel/tareas`,
+  panelEvidences: (code: string) => `/${code}/panel/evidencias`,
+  panelReports: (code: string) => `/${code}/panel/reportes`,
   // Solo administrador
-  panelUsers: '/panel/usuarios',
-  panelSites: '/panel/sitios',
-  // PROTOTIPO MÓVIL · App del contratista como web responsiva
-  mobile: '/movil',
-  mobileAttendance: '/movil/asistencia',
-  mobileTasks: '/movil/tareas',
-  mobileTask: (id: string) => `/movil/tareas/${id}`,
+  panelUsers: (code: string) => `/${code}/panel/usuarios`,
+  panelSites: (code: string) => `/${code}/panel/sitios`,
 } as const;
-
-/** Pantalla inicial de cada rol. */
-export const homeFor = (role: Role) => (role === Role.Contractor ? paths.mobile : paths.panel);

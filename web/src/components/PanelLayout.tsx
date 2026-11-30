@@ -4,6 +4,7 @@ import {
   DashboardOutlined,
   DownOutlined,
   EnvironmentOutlined,
+  KeyOutlined,
   LogoutOutlined,
   MenuOutlined,
   PictureOutlined,
@@ -14,33 +15,31 @@ import type { MenuProps } from 'antd';
 import { useMemo, useState } from 'react';
 import { Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { Logo, UserAvatar } from '@/atoms';
+import { env } from '@/config/env';
 import { useAuth } from '@/context/AuthContext';
+import { useCompany } from '@/context/CompanyContext';
 import { paths } from '@/routes/paths';
 import { Role } from '@/types';
 import { roleLabel } from '@/utils/format';
 
-const operationItems: NonNullable<MenuProps['items']> = [
-  { key: paths.panel, icon: <DashboardOutlined />, label: 'Inicio' },
-  { key: paths.panelTasks, icon: <CarryOutOutlined />, label: 'Tareas' },
-  { key: paths.panelEvidences, icon: <PictureOutlined />, label: 'Evidencias' },
-  { key: paths.panelReports, icon: <BarChartOutlined />, label: 'Reportes' },
-];
-
-const adminItems: NonNullable<MenuProps['items']> = [
-  { key: paths.panelUsers, icon: <TeamOutlined />, label: 'Usuarios' },
-  { key: paths.panelSites, icon: <EnvironmentOutlined />, label: 'Sitios y geocercas' },
-];
-
 /** El menú depende del rol: el administrador ve además la sección de administración. */
-function menuFor(role?: Role): MenuProps['items'] {
+function menuFor(code: string, role?: Role): MenuProps['items'] {
+  const operationItems: NonNullable<MenuProps['items']> = [
+    { key: paths.panel(code), icon: <DashboardOutlined />, label: 'Inicio' },
+    { key: paths.panelTasks(code), icon: <CarryOutOutlined />, label: 'Tareas' },
+    { key: paths.panelEvidences(code), icon: <PictureOutlined />, label: 'Evidencias' },
+    { key: paths.panelReports(code), icon: <BarChartOutlined />, label: 'Reportes' },
+  ];
   if (role !== Role.Admin) return operationItems;
+  const adminItems: NonNullable<MenuProps['items']> = [
+    { key: paths.panelUsers(code), icon: <TeamOutlined />, label: 'Usuarios' },
+    { key: paths.panelSites(code), icon: <EnvironmentOutlined />, label: 'Sitios y geocercas' },
+  ];
   return [
     { type: 'group', key: 'operation', label: 'Operación', children: operationItems },
     { type: 'group', key: 'admin', label: 'Administración', children: adminItems },
   ];
 }
-
-const menuKeys = [paths.panelTasks, paths.panelEvidences, paths.panelReports, paths.panelUsers, paths.panelSites];
 
 /** Estructura del panel web: menú lateral en escritorio y cajón en móvil. */
 export function PanelLayout() {
@@ -50,9 +49,17 @@ export function PanelLayout() {
   const navigate = useNavigate();
   const { pathname } = useLocation();
   const { user, logout } = useAuth();
-  const menuItems = useMemo(() => menuFor(user?.role), [user?.role]);
+  const { code } = useCompany();
+  const menuItems = useMemo(() => menuFor(code, user?.role), [code, user?.role]);
 
-  const selectedKey = menuKeys.find((key) => pathname.startsWith(key)) ?? paths.panel;
+  const menuKeys = [
+    paths.panelTasks(code),
+    paths.panelEvidences(code),
+    paths.panelReports(code),
+    paths.panelUsers(code),
+    paths.panelSites(code),
+  ];
+  const selectedKey = menuKeys.find((key) => pathname.startsWith(key)) ?? paths.panel(code);
 
   const handleMenu: MenuProps['onClick'] = ({ key }) => {
     navigate(key);
@@ -60,9 +67,14 @@ export function PanelLayout() {
   };
 
   const userMenu: MenuProps = {
-    items: [{ key: 'logout', icon: <LogoutOutlined />, label: 'Cerrar sesión', danger: true }],
+    items: [
+      { key: 'password', icon: <KeyOutlined />, label: 'Cambiar contraseña' },
+      { type: 'divider' },
+      { key: 'logout', icon: <LogoutOutlined />, label: 'Cerrar sesión', danger: true },
+    ],
     onClick: ({ key }) => {
-      if (key === 'logout') void logout().then(() => navigate(paths.login, { replace: true }));
+      if (key === 'password') navigate(paths.changePassword(code));
+      if (key === 'logout') void logout().then(() => navigate(paths.login(code), { replace: true }));
     },
   };
 
@@ -72,7 +84,7 @@ export function PanelLayout() {
         <Logo variant="light" size={34} />
       </div>
       <Menu theme="dark" mode="inline" items={menuItems} selectedKeys={[selectedKey]} onClick={handleMenu} />
-      <div className="tz-sider__footer">Panel web · Datos simulados</div>
+      <div className="tz-sider__footer">{env.useMocks ? 'Panel web · Datos simulados' : `Empresa: ${code}`}</div>
     </div>
   );
 

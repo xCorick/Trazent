@@ -15,17 +15,6 @@ const TASKS = gql`
   ${TASK_FIELDS}
 `;
 
-const MY_TASKS = gql`
-  query MyTasks {
-    tasks {
-      mine {
-        ...TaskFields
-      }
-    }
-  }
-  ${TASK_FIELDS}
-`;
-
 const TASK_BY_ID = gql`
   query TaskById($id: ID!) {
     tasks {
@@ -52,10 +41,6 @@ export const taskService = {
   list: async (filter?: TaskQuery): Promise<Task[]> => {
     if (mocksEnabled) return mockApi.tasks.list(filter);
     return (await graphql<{ tasks: { list: Task[] } }>(TASKS, { filter })).tasks.list;
-  },
-  mine: async (): Promise<Task[]> => {
-    if (mocksEnabled) return mockApi.tasks.mine();
-    return (await graphql<{ tasks: { mine: Task[] } }>(MY_TASKS)).tasks.mine;
   },
   get: async (id: string): Promise<Task> => {
     if (mocksEnabled) return mockApi.tasks.get(id);

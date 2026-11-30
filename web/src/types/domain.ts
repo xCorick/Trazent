@@ -1,18 +1,19 @@
 /**
- * Modelos del dominio. Los enums usan los mismos valores (smallint) que la base
- * de datos, para que la API real pueda devolverlos tal cual.
+ * Modelos del dominio, con la misma forma que devuelve la API GraphQL.
+ * Rol y estatus de usuario llegan como texto (enums de GraphQL); el resto de los enums
+ * llegan como número, con el mismo valor (smallint) que la base de datos.
  */
 
 export enum Role {
-  Admin = 0,
-  Supervisor = 1,
-  Contractor = 2,
+  Admin = 'ADMIN',
+  Supervisor = 'SUPERVISOR',
+  Contractor = 'CONTRACTOR',
 }
 
 export enum UserStatus {
-  Active = 0,
-  Inactive = 1,
-  Suspended = 2,
+  Active = 'ACTIVE',
+  Inactive = 'INACTIVE',
+  Suspended = 'SUSPENDED',
 }
 
 export enum AttendanceType {
@@ -44,11 +45,6 @@ export enum ReviewStatus {
   Rejected = 2,
 }
 
-export enum ReviewDecision {
-  Accepted = 0,
-  Rejected = 1,
-}
-
 export enum VerificationMethod {
   AppEvidence = 0,
   InPerson = 1,
@@ -77,14 +73,6 @@ export interface Site {
   isActive: boolean;
 }
 
-export interface AttendanceReview {
-  decision: ReviewDecision;
-  verificationMethod: VerificationMethod;
-  comment?: string;
-  reviewerName: string;
-  reviewedAt: string;
-}
-
 export interface Attendance {
   id: string;
   clientId: string;
@@ -104,7 +92,12 @@ export interface Attendance {
   geofenceStatus: GeofenceStatus;
   syncStatus: SyncStatus;
   requiresReview: boolean;
-  review?: AttendanceReview;
+  /** Revisión plana (D-20): 0 pendiente, 1 aceptada, 2 rechazada. */
+  reviewStatus: ReviewStatus;
+  verificationMethod?: VerificationMethod;
+  reviewerName?: string;
+  reviewerComment?: string;
+  reviewedAt?: string;
 }
 
 export interface Task {
@@ -142,7 +135,10 @@ export interface Evidence {
 export interface DashboardSummary {
   attendancesToday: number;
   insideGeofence: number;
+  /** Asistencias dudosas sin revisar (requires_review). */
   requiresReview: number;
+  /** Todas las asistencias pendientes de revisión (D-27). */
+  pendingAttendances: number;
   pendingEvidences: number;
   activeTasks: number;
 }

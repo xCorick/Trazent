@@ -784,285 +784,37 @@ button {
   }
 }
 
-/* ---------- prototipo móvil: app del contratista (web responsiva) ---------- */
-.tz-app {
-  min-height: 100vh;
-  min-height: 100dvh;
-  display: flex;
-  flex-direction: column;
-  background: var(--tz-surface);
-}
-.tz-app__header {
-  position: sticky;
-  top: 0;
-  z-index: 20;
-  background: var(--tz-white);
-  border-bottom: 1px solid var(--tz-border);
-  padding-top: env(safe-area-inset-top);
-}
-.tz-app__header-inner {
-  display: flex;
-  align-items: center;
-  gap: 16px;
-  max-width: 960px;
-  height: 60px;
-  margin: 0 auto;
-  padding: 0 16px;
-}
-.tz-app__header-actions {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  margin-left: auto;
-}
-.tz-app__account {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  padding: 2px;
-  border: none;
-  border-radius: 999px;
-  background: transparent;
-  color: var(--tz-text);
-  font-weight: 600;
-  cursor: pointer;
-}
-.tz-app__account-caret {
-  font-size: 11px;
-  color: var(--tz-muted);
-}
-.tz-app__main {
-  flex: 1;
+/* ---------- empresa y contraseña ---------- */
+.tz-auth-card {
   width: 100%;
-  max-width: 760px;
-  margin: 0 auto;
-}
-.tz-app.has-bottom-nav .tz-app__main {
-  /* Deja espacio para la barra inferior fija. */
-  padding-bottom: calc(72px + env(safe-area-inset-bottom));
+  max-width: 420px;
 }
 
-.tz-top-nav {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  margin-left: 16px;
-}
-.tz-top-nav__item {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  padding: 8px 14px;
-  border-radius: 10px;
-  color: var(--tz-muted);
-  font-weight: 600;
-  text-decoration: none;
-}
-.tz-top-nav__item:hover {
-  color: var(--tz-blue-800);
-  background: var(--tz-surface);
-}
-.tz-top-nav__item.is-active {
-  color: var(--tz-blue-700);
-  background: var(--tz-blue-50);
-}
-
-.tz-connection {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 4px 10px;
-  border: none;
-  border-radius: 999px;
-  background: #e7f6ec;
-  color: #166534;
-  font-size: 12.5px;
-  font-weight: 600;
-  cursor: pointer;
-}
-.tz-connection.is-offline {
-  background: #fff4e0;
-  color: #9a4a06;
-}
-
-.tz-bottom-nav {
-  position: fixed;
-  right: 0;
-  bottom: 0;
-  left: 0;
-  z-index: 20;
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  padding: 8px 8px calc(10px + env(safe-area-inset-bottom));
-  background: var(--tz-white);
-  border-top: 1px solid var(--tz-border);
-}
-.tz-bottom-nav__item {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 2px;
-  padding: 6px 0;
-  border-radius: 12px;
-  color: var(--tz-muted);
-  font-size: 12px;
-  font-weight: 600;
-  text-decoration: none;
-}
-.tz-bottom-nav__icon {
+.tz-auth-card__title {
+  margin: 20px 0 6px;
   font-size: 20px;
 }
-.tz-bottom-nav__item.is-active {
-  color: var(--tz-blue-700);
-  background: var(--tz-blue-50);
+
+.tz-auth-card__alert {
+  margin: 16px 0;
 }
 
-.tz-m-page {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-  padding: 18px 16px 28px;
-}
-.tz-m-title {
-  margin: 0;
-  font-size: 24px;
-  letter-spacing: -0.02em;
-  color: var(--tz-blue-900);
-}
-.tz-m-back.ant-btn {
-  align-self: flex-start;
-  padding: 0;
-  height: auto;
-}
-.tz-m-hint {
-  margin: -4px 0 0;
-  text-align: center;
-  color: var(--tz-muted);
-  font-size: 13px;
-}
-.tz-m-submit {
-  margin-top: 4px;
+.tz-auth-card .ant-form {
+  margin-top: 16px;
 }
 
-.tz-m-hero {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: 20px;
-  border-radius: 20px;
-  background: linear-gradient(150deg, var(--tz-blue-700), var(--tz-blue-900));
-  color: var(--tz-white);
-}
-.tz-m-hero h1 {
-  margin: 0;
-  font-size: 26px;
-  letter-spacing: -0.02em;
-}
-.tz-m-hero__date {
-  font-size: 13px;
-  color: rgba(255, 255, 255, 0.75);
-}
-.tz-m-hero__status {
-  display: flex;
-  align-items: flex-start;
-  gap: 8px;
-  font-size: 14px;
-  line-height: 1.4;
-  color: rgba(255, 255, 255, 0.92);
-}
-.tz-m-hero__tag .tz-tag {
-  background: rgba(255, 255, 255, 0.92);
-}
-.tz-m-hero__cta.ant-btn {
+.tz-auth-card__secondary.ant-btn {
   margin-top: 8px;
-  height: 50px;
-  background: var(--tz-white);
-  color: var(--tz-blue-800);
-  font-size: 16px;
-}
-.tz-m-hero__cta.ant-btn:not(:disabled):hover {
-  background: var(--tz-blue-50) !important;
-  color: var(--tz-blue-900) !important;
 }
 
-.tz-m-sync {
-  display: flex;
-  align-items: flex-start;
-  gap: 10px;
-  padding: 12px 14px;
-  border-radius: 14px;
-  background: #e7f6ec;
-  color: #166534;
-  font-size: 13.5px;
-  line-height: 1.4;
-}
-.tz-m-sync.is-offline {
-  background: #fff4e0;
-  color: #9a4a06;
+.tz-login__company {
+  margin: -8px 0 20px;
+  font-size: 14px;
 }
 
-.tz-m-location {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding: 12px 14px;
-  border-radius: 14px;
-  background: var(--tz-white);
-  border: 1px solid var(--tz-border);
-  font-size: 13px;
-  color: var(--tz-muted);
-}
-.tz-m-location .tz-tag {
-  align-self: flex-start;
-}
-
-.tz-m-result-icon {
-  color: var(--tz-blue-700) !important;
-}
-.tz-m-result-tag {
-  display: flex;
-  justify-content: center;
-  margin-bottom: 12px;
-}
-
-.tz-m-task {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  padding: 18px;
-  border-radius: 18px;
-  background: var(--tz-white);
-  border: 1px solid var(--tz-border);
-}
-.tz-m-task .tz-tag {
-  align-self: flex-start;
-}
-.tz-m-task h1 {
-  margin: 0;
-  font-size: 21px;
-  line-height: 1.25;
-  color: var(--tz-blue-900);
-}
-.tz-m-task__meta {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  color: var(--tz-muted);
-  font-size: 13.5px;
-}
-.tz-m-task__meta .anticon {
-  color: var(--tz-blue-700);
-  margin-right: 4px;
-}
-.tz-m-task__desc {
-  margin: 0;
-  line-height: 1.5;
-}
-
-@media (min-width: 768px) {
-  .tz-m-page {
-    padding: 28px 16px 40px;
-  }
+.tz-spin-box {
+  width: 220px;
+  height: 80px;
 }
 
 /* ---------- administración ---------- */
@@ -1173,6 +925,10 @@ button {
   flex: 1;
   min-width: 0;
 }
+.tz-geofence-editor__hint {
+  margin: -8px 0 12px;
+  font-size: 13px;
+}
 .tz-geofence-editor__buttons {
   display: flex;
   flex-wrap: wrap;
@@ -1201,4 +957,72 @@ button {
   .tz-geofence-editor__fields {
     width: 100%;
   }
+}
+
+/* Mapa del sitio (Leaflet + OpenStreetMap) */
+.tz-site-map {
+  margin-bottom: 16px;
+}
+.tz-site-map__search,
+.tz-site-map__alert {
+  margin-bottom: 8px;
+}
+.tz-site-map__results {
+  list-style: none;
+  margin: 0 0 8px;
+  padding: 4px;
+  border: 1px solid var(--tz-border);
+  border-radius: 10px;
+  max-height: 180px;
+  overflow-y: auto;
+}
+.tz-site-map__results button {
+  display: block;
+  width: 100%;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--tz-text);
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+.tz-site-map__results button:hover,
+.tz-site-map__results button:focus-visible {
+  background: var(--tz-blue-50);
+  outline: none;
+}
+.tz-site-map__map {
+  height: 300px;
+  border: 1px solid var(--tz-border);
+  border-radius: 12px;
+  cursor: crosshair;
+  z-index: 0;
+}
+.tz-map-pin {
+  border: 3px solid var(--tz-white);
+  border-radius: 50%;
+  background: var(--tz-blue-700);
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.35);
+  cursor: grab;
+}
+@media (max-width: 575px) {
+  .tz-site-map__map {
+    height: 240px;
+  }
+}
+
+/* Los textos se guardan en mayúsculas: se muestran así mientras se escriben (ver utils/validation.ts).
+   El placeholder conserva su forma normal para que se lea como ejemplo. */
+.tz-uppercase,
+.tz-uppercase input,
+.tz-uppercase textarea {
+  text-transform: uppercase;
+}
+.tz-uppercase::placeholder,
+.tz-uppercase input::placeholder,
+.tz-uppercase textarea::placeholder {
+  text-transform: none;
 }

@@ -1,11 +1,12 @@
 using System.ComponentModel.DataAnnotations;
 using GraphQL.AspNet.Attributes;
+using Trazent.Infraestructure.Common.Enums;
 
 namespace Trazent.Api.GraphQL.Types.EvidencesType;
 
 /// <summary>
-/// Evidence as the web and mobile EvidenceFields fragments request it: reviewStatus as Int (D-08)
-/// and a flat review (D-20). fileUrl is a signed delivery URL; the photo itself is private.
+/// Evidence as the web and mobile EvidenceFields fragments request it, with a flat review (D-20).
+/// fileUrl is a signed delivery URL; the photo itself is private.
 /// </summary>
 [GraphType("Evidence")]
 public sealed class EvidenceType
@@ -22,7 +23,7 @@ public sealed class EvidenceType
     public string? Comment { get; set; }
     public DateTime CapturedAtDevice { get; set; }
     public DateTime UploadedAt { get; set; }
-    public int ReviewStatus { get; set; }
+    public ReviewStatusTypeEnum ReviewStatus { get; set; }
     public string? ReviewerName { get; set; }
     public string? ReviewerComment { get; set; }
     public DateTime? ReviewedAt { get; set; }
@@ -31,8 +32,7 @@ public sealed class EvidenceType
 [GraphType(InputName = "EvidenceFilterInput", PreventAutoInclusion = true)]
 public sealed class EvidenceFilterInput
 {
-    /// <summary>Review status: 0 pending, 1 approved, 2 rejected.</summary>
-    public int? Status { get; set; }
+    public ReviewStatusTypeEnum? Status { get; set; }
 
     public Guid? TaskId { get; set; }
 }

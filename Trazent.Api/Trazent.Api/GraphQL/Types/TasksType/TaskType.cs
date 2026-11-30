@@ -1,8 +1,9 @@
 using GraphQL.AspNet.Attributes;
+using Trazent.Infraestructure.Common.Enums;
 
 namespace Trazent.Api.GraphQL.Types.TasksType;
 
-/// <summary>Task as requested by the web and mobile TaskFields fragments. Status is Int (D-08).</summary>
+/// <summary>Task as requested by the web and mobile TaskFields fragments.</summary>
 [GraphType("Task")]
 public sealed class TaskType
 {
@@ -17,7 +18,7 @@ public sealed class TaskType
     public string Title { get; set; } = string.Empty;
     public string? Description { get; set; }
     public DateTime? DueAt { get; set; }
-    public int Status { get; set; }
+    public TaskStatusTypeEnum Status { get; set; }
     public DateTime? CompletedAt { get; set; }
     public bool IsOverdue { get; set; }
     public int EvidenceCount { get; set; }

@@ -257,6 +257,7 @@ input RegisterDeviceTokenInput {
   token: String!
   platform: Int!
 } # 0 Android, 1 iOS, 2 Web
+
 ```
 
 ## Tipos de salida

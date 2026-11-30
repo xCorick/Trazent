@@ -50,9 +50,6 @@ public sealed class AttendancesController : AppControllerBase
         if (!TryGetCompanyId(out var companyId) || !TryGetUserId(out var userId))
             return Unauthenticated();
 
-        if (!Enum.IsDefined(typeof(AttendanceTypeEnum), input.Type))
-            return BadInput("Invalid attendance type.");
-
         if (!DateTimeOffset.TryParse(input.CapturedAtDevice, CultureInfo.InvariantCulture,
                 DateTimeStyles.AssumeUniversal, out var capturedAt))
             return BadInput("Invalid capturedAtDevice; use ISO 8601.");
@@ -63,7 +60,7 @@ public sealed class AttendancesController : AppControllerBase
             Company = new Companies { Id = companyId },
             User = new Users { Id = userId },
             Site = new Sites { Id = input.SiteId },
-            Type = (AttendanceTypeEnum)input.Type,
+            Type = input.Type,
             CapturedAtDevice = capturedAt.UtcDateTime,
             Latitude = input.Latitude,
             Longitude = input.Longitude,
@@ -86,7 +83,7 @@ public sealed class AttendancesController : AppControllerBase
 
         return ValidateInputModel(() => _services
             .ReviewAttendanceAsync(input.AttendanceId, companyId, userId, input.Accept,
-                (short)input.VerificationMethod, input.Comment)
+                input.VerificationMethod, input.Comment)
             .MapAsync(Resolve));
     }
 

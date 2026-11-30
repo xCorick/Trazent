@@ -14,9 +14,7 @@ namespace Trazent.Api.GraphQL.Mapping
                 .ForMember(destination => destination.SiteName,
                     options => options.MapFrom(source => source.Site.Name))
                 .ForMember(destination => destination.SiteAddress,
-                    options => options.MapFrom(source => source.Site.Address))
-                .ForMember(destination => destination.Status,
-                    options => options.MapFrom(source => (int)source.Status));
+                    options => options.MapFrom(source => source.Site.Address));
         }
     }
 }

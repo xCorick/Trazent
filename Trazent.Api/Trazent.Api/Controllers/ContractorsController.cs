@@ -1,51 +1,45 @@
 using AutoMapper;
 using GraphQL.AspNet.Attributes;
 using GraphQL.AspNet.Interfaces.Controllers;
+using Microsoft.AspNetCore.Authorization;
 using Trazent.Api.GraphQL.Types.ContractorsType;
+using Trazent.Api.GraphQL.Types.UsersType;
 using Trazent.Core.Infraestructure.Services;
+using Trazent.Infraestructure.Common.Constants;
 using Trazent.Infraestructure.Common.Entities;
 using Trazent.Infraestructure.Common.Enums;
 using Trazent.Infraestructure.Common.Extensions;
 
-namespace Trazent.Api.Controllers
+namespace Trazent.Api.Controllers;
+
+[GraphRoute("contractors")]
+[Authorize(Roles = "0")]
+public sealed class ContractorsController : AppControllerBase
 {
-    [GraphRoute("contractors")]
-    public class ContractorsController : AppControllerBase
+    private readonly IUsersServices _usersServices;
+
+    public ContractorsController(IUsersServices usersServices, IMapper mapper) : base(mapper)
     {
-        private readonly IContractorsServices _services;
+        _usersServices = usersServices;
+    }
 
-        public ContractorsController(IContractorsServices services, IMapper mapper) : base(mapper)
+    [Mutation("create", typeof(UserCreationResultType))]
+    public Task<IGraphActionResult> Create(CreateContractorInput input)
+    {
+        if (!Guid.TryParse(HttpContext?.User?.FindFirst("company_id")?.Value, out var companyId))
+            return Task.FromResult(Error(ErrorCodes.Unauthenticated, ErrorCodes.Unauthenticated));
+
+        var user = new Users
         {
-            _services = services;
-        }
+            Company = new Companies { Id = companyId },
+            FullName = input.FullName.Trim(),
+            Role = RoleTypeEnum.CONTRACTOR,
+            Username = input.Email.Trim(),
+            Email = input.Email.Trim(),
+            PhoneNumber = input.PhoneNumber?.Trim(),
+            Specialty = input.Specialty?.Trim()
+        };
 
-        [Mutation("createContractor", typeof(ContractorsType))]
-        public Task<IGraphActionResult> CreateContractor(ContractorsInputType contractor) =>
-            ValidateInputModel(() =>
-            {
-                var model = Mapper.Map<Contractors>(contractor);
-                return _services.CreateContractorAsync(model, contractor.Password)
-                    .MapAsync(Resolve);
-            });
-
-        [Query("getContractorById", typeof(ContractorsType))]
-        public Task<IGraphActionResult> GetContractorById(Guid id, Guid? companyId = null) =>
-            ValidateInputModel(() => _services.GetContractorByIdAsync(id, companyId).MapAsync(Resolve));
-
-        [Query("getContractorsByCompany", typeof(List<ContractorsType>))]
-        public Task<IGraphActionResult> GetContractorsByCompany(Guid companyId, StatusTypeEnum? status = null) =>
-            ValidateInputModel(() => _services.GetContractorsByCompanyAsync(companyId, status).MapAsync(Resolve));
-
-        [Mutation("updateContractor", typeof(ContractorsType))]
-        public Task<IGraphActionResult> UpdateContractor(ContractorsInputType contractor) =>
-            ValidateInputModel(() =>
-            {
-                var model = Mapper.Map<Contractors>(contractor);
-                return _services.UpdateContractorAsync(model).MapAsync(Resolve);
-            });
-
-        [Mutation("changeContractorStatus", typeof(ContractorsType))]
-        public Task<IGraphActionResult> ChangeContractorStatus(Guid id, Guid? companyId, StatusTypeEnum status) =>
-            ValidateInputModel(() => _services.ChangeContractorStatusAsync(id, companyId, status).MapAsync(Resolve));
+        return ValidateInputModel(() => _usersServices.CreateUserAsync(user).MapAsync(Resolve));
     }
 }

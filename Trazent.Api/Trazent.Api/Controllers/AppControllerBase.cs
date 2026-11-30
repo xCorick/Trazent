@@ -5,6 +5,7 @@ using GraphQL.AspNet.Interfaces.Controllers;
 using Microsoft.AspNetCore.Authentication;
 using Trazent.Api.DataAccess;
 using Trazent.Infraestructure.Models;
+using TrazentErrorCodes = Trazent.Infraestructure.Common.Constants.ErrorCodes;
 using static GraphQL.AspNet.Constants;
 
 namespace Trazent.Api.Controllers
@@ -21,6 +22,9 @@ namespace Trazent.Api.Controllers
 
             public IGraphActionResult ValidateInputModel(Func<IGraphActionResult> func)
             {
+                if (MustChangePassword)
+                    return Error(TrazentErrorCodes.Forbidden, TrazentErrorCodes.Forbidden);
+
                 if (!ModelState.IsValid)
                     return BadRequest(ModelState);
 
@@ -29,6 +33,9 @@ namespace Trazent.Api.Controllers
 
             public async Task<IGraphActionResult> ValidateInputModel(Func<Task<IGraphActionResult>> func)
             {
+                if (MustChangePassword)
+                    return Error(TrazentErrorCodes.Forbidden, TrazentErrorCodes.Forbidden);
+
                 if (!ModelState.IsValid)
                     return BadRequest(ModelState);
 
@@ -60,25 +67,19 @@ namespace Trazent.Api.Controllers
             var httpContext = HttpContext;
             var username = httpContext?.User?.Identity?.Name;
             if (string.IsNullOrEmpty(username))
-                return Error("No autorizado", "UNAUTHORIZED");
+                return Error("Unauthenticated.", TrazentErrorCodes.Unauthenticated);
 
             var appDbContext = httpContext.RequestServices.GetRequiredService<IAppDbContext>();
             await appDbContext.EnsureConnectionAsync();
 
             var authenticationService = httpContext.RequestServices
                 .GetRequiredService<IAuthenticationService>();
-
-            //var permissions = await authenticationService.GetPermissionsAsync(username.ToUpper());
-            //var hasPermission = permissions != null
-            //    && permissions.TryGetValue(module, out var actions)
-            //    && actions != null
-            //    && actions.Any(anyOfActions.Contains);
-
-            //if (!hasPermission)
-            //    return Error("No tienes permiso para realizar esta acción", ErrorCodes.Forbidden);
-
             return await ValidateInputModel(func);
         }
+
+        protected bool MustChangePassword =>
+            bool.TryParse(HttpContext?.User?.FindFirst("must_change_password")?.Value, out var required)
+            && required;
 
 
         public IGraphActionResult Resolve<T>(IResult<T> result) where T : class

@@ -1,6 +1,11 @@
+using System.Security.Claims;
+using System.Text;
 using GraphQL.AspNet.Configuration;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.IdentityModel.Tokens;
 using Trazent.Api.DataAccess;
 using Trazent.Api.GraphQL.Mapping;
+using Trazent.Api.Middleware;
 using Trazent.Core.Infraestructure.Services;
 using Trazent.Core;
 using AutoMapper;
@@ -11,8 +16,51 @@ System.AppContext.SetSwitch(
 
 var builder = WebApplication.CreateBuilder(args);
 
-builder.Services.AddSingleton<IDatabaseConnection, DatabaseConnection>();
+var authSettings = builder.Configuration.GetSection("Auth").Get<AuthSettings>()
+    ?? new AuthSettings();
+var signingKeyBytes = Encoding.UTF8.GetBytes(authSettings.SigningKey);
+
+if (signingKeyBytes.Length < 32)
+    throw new InvalidOperationException(
+        "Configure Auth:SigningKey with at least 32 bytes using a secret store or environment variable.");
+
+if (authSettings.AccessTokenMinutes <= 0
+    || authSettings.RefreshTokenDays <= 0
+    || authSettings.MaxFailedAttempts <= 0
+    || authSettings.LockoutMinutes <= 0)
+    throw new InvalidOperationException("Auth token and lockout durations must be greater than zero.");
+
+// Company catalog (P-10: configuration). Each company has its own database
+var tenantCatalog = new TenantCatalog(builder.Configuration);
+if (tenantCatalog.Count == 0)
+    throw new InvalidOperationException(
+        "Configure at least one company in Tenants:<code>:ConnectionString "
+        + "(user-secrets locally, Tenants__<code>__ConnectionString on Render).");
+
+builder.Services.AddSingleton(tenantCatalog);
+builder.Services.AddScoped<ITenantContext, TenantContext>();
+builder.Services.AddScoped<IDatabaseConnection, DatabaseConnection>();
 builder.Services.RegisterCoreServices();
+builder.Services.Configure<AuthSettings>(builder.Configuration.GetSection("Auth"));
+builder.Services
+    .AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
+    .AddJwtBearer(options =>
+    {
+        options.TokenValidationParameters = new TokenValidationParameters
+        {
+            ValidateIssuer = true,
+            ValidIssuer = authSettings.Issuer,
+            ValidateAudience = true,
+            ValidAudience = authSettings.Audience,
+            ValidateIssuerSigningKey = true,
+            IssuerSigningKey = new SymmetricSecurityKey(signingKeyBytes),
+            ValidateLifetime = true,
+            ClockSkew = TimeSpan.FromSeconds(30),
+            NameClaimType = ClaimTypes.Name,
+            RoleClaimType = ClaimTypes.Role
+        };
+    });
+builder.Services.AddAuthorization();
 builder.Services.AddAutoMapper(configuration =>
     configuration.AddMaps(typeof(CompaniesMappingProfile).Assembly));
 builder.Services.AddCors(options =>
@@ -44,15 +92,23 @@ if (app.Environment.IsDevelopment())
 
 app.UseCors();
 
-app.UseGraphQLGraphiQL("/ui/playground");
-
-app.UseHttpsRedirection();
-
 app.UseForwardedHeaders();
-
-app.UseGraphQL();
-
+app.UseHttpsRedirection();
+app.UseAuthentication();
+app.UseMiddleware<TenantResolutionMiddleware>();
 app.UseAuthorization();
+
+if (app.Environment.IsDevelopment())
+    // X-Company-Code would be rejected by the company middleware. Starts with the first company in the catalog.
+    app.UseGraphQLGraphiQL("/ui/playground", new GraphQL.Server.Ui.GraphiQL.GraphiQLOptions
+    {
+        GraphQLEndPoint = "/graphql",
+        Headers = new Dictionary<string, string>
+        {
+            [TenantResolutionMiddleware.HeaderName] = tenantCatalog.Codes.Order(StringComparer.Ordinal).First()
+        }
+    });
+app.UseGraphQL();
 
 app.MapControllers();
 

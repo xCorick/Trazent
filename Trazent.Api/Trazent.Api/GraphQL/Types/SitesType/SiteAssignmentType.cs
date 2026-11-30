@@ -3,7 +3,7 @@ using Trazent.Infraestructure.Common.Enums;
 
 namespace Trazent.Api.GraphQL.Types.SitesType
 {
-    [GraphType("siteAssignmentType")]
+    [GraphType("SiteAssignment")]
     public class SiteAssignmentType
     {
         public Guid Id { get; set; }

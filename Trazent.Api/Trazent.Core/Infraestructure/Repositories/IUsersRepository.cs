@@ -9,9 +9,9 @@ namespace Trazent.Core.Infraestructure.Repositories
     public interface IUsersRepository : IRepositoryBase
     {
         Task<string> CreateUserAsync(Users user);
-        Task<Users?> GetUserById(Guid id);
+        Task<Users?> GetUserById(Guid id, Guid? companyId = null);
         Task<List<Users>> GetUsersByCompany(Guid companyId, RoleTypeEnum? role = null, StatusTypeEnum? status = null);
-        Task UpdateUserByIdAsync(Users user);
+        Task<bool> UpdateUserByIdAsync(Users user);
         Task<bool> ChangeIsActiveAsync(Guid userId, Guid companyId, StatusTypeEnum status);
     }
 }

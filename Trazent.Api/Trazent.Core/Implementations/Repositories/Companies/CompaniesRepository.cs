@@ -127,7 +127,7 @@ namespace Trazent.Api.Core.Implementations.Repositories
                 company.Id = reader.GetGuid(reader.GetOrdinal("company_id"));
                 company.IsActive = reader.GetBoolean(reader.GetOrdinal("is_active"));
                 company.Name = reader.GetString(reader.GetOrdinal("name"));
-                company.Plan = (PlanTypeEnum)reader.GetOrdinal("plan");
+                company.Plan = (PlanTypeEnum)reader.GetInt16(reader.GetOrdinal("plan"));
                 company.CreatedAt = reader.GetDateTime(reader.GetOrdinal("created_at"));
                 company.UpdatedAt = reader.IsDBNull(reader.GetOrdinal("updated_at")) ? null : reader.GetDateTime(reader.GetOrdinal("updated_at"));
             }

@@ -1,6 +1,7 @@
 ﻿using AutoMapper;
 using Trazent.Api.GraphQL.Types.CompaniesType;
 using Trazent.Api.GraphQL.Types.UsersType;
+using Trazent.Core.Infraestructure.Services;
 using Trazent.Infraestructure.Common.Entities;
 
 namespace Trazent.Api.GraphQL.Mapping
@@ -11,11 +12,11 @@ namespace Trazent.Api.GraphQL.Mapping
         {
             CreateMap<Users, UsersType>()
                 .ForMember(destination => destination.CompanyId,
-                    options => options.MapFrom(source => source.Company.Id));
+                    options => options.MapFrom(source => source.Company.Id))
+                .ForMember(destination => destination.Specialty,
+                    options => options.MapFrom(source => source.Specialty));
 
-            CreateMap<UsersInputType, Users>()
-                .ForMember(destination => destination.Company,
-                    options => options.MapFrom(source => new Companies { Id = source.CompanyId }));
+            CreateMap<UserCreationResult, UserCreationResultType>();
         }
     }
 }

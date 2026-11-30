@@ -1,6 +1,6 @@
-﻿using System;
-using System.Collections.Generic;
-using System.Text;
+﻿using Microsoft.AspNetCore.Identity;
+using Npgsql;
+using System.Security.Cryptography;
 using Trazent.Api.Core.Implementations.Repositories;
 using Trazent.Api.DataAccess;
 using Trazent.Core.Infraestructure.Services;
@@ -17,6 +17,7 @@ namespace Trazent.Core.Implementations.Services
     {
         private readonly IAppDbContext _dbContext;
         private readonly ICoreUnitRepositories _coreUnitRepositories;
+        private readonly PasswordHasher<Users> _passwordHasher = new();
         public UsersServices(IAppDbContext dbContext, ICoreUnitRepositories coreUnitRepositories)
         {
             _dbContext = dbContext;
@@ -24,8 +25,23 @@ namespace Trazent.Core.Implementations.Services
         }
 
         #region CreateUserAsync
-        public async Task<IResult<Users>> CreateUserAsync(Users user)
+        public async Task<IResult<UserCreationResult>> CreateUserAsync(Users user)
         {
+            if (user.Company is null || user.Company.Id == Guid.Empty
+                || string.IsNullOrWhiteSpace(user.FullName)
+                || string.IsNullOrWhiteSpace(user.Email)
+                || string.IsNullOrWhiteSpace(user.Username)
+                || !Enum.IsDefined(user.Role))
+                return Failure<UserCreationResult>(ErrorCodes.BadUserInput);
+
+            var temporaryPassword = GenerateTemporaryPassword();
+            user.PasswordHash = _passwordHasher.HashPassword(user, temporaryPassword);
+            user.SecurityStamp = Guid.NewGuid().ToString("N");
+            user.ConcurrencyStamp = Guid.NewGuid().ToString("N");
+            user.MustChangePassword = true;
+            user.Status = StatusTypeEnum.ACTIVE;
+            user.IsActive = true;
+
             try
             {
                 await _dbContext.EnsureConnectionAsync();
@@ -36,28 +52,71 @@ namespace Trazent.Core.Implementations.Services
 
                 await _dbContext.ExecuteInTransactionAsync(async () =>
                 {
-                    _coreUnitRepositories.SetConnection(
-                        _dbContext.Connection,
-                        _dbContext.Transaction);
+                    _coreUnitRepositories.SetConnection(_dbContext.Connection, _dbContext.Transaction);
 
-                    string newId = await _coreUnitRepositories
-                        .UsersRepository
-                        .CreateUserAsync(user);
+                    if (user.Role == RoleTypeEnum.CONTRACTOR)
+                    {
+                        var contractor = await _coreUnitRepositories.ContractorsRepository.CreateContractorAsync(
+                            new Contractors
+                            {
+                                User = user,
+                                Company = user.Company,
+                                Phone = user.PhoneNumber,
+                                Speciality = user.Specialty
+                            },
+                            user.PasswordHash,
+                            user.SecurityStamp,
+                            user.ConcurrencyStamp,
+                            user.MustChangePassword);
 
-                    if (Guid.TryParse(newId, out Guid id))
+                        if (contractor?.User is null)
+                            throw new InvalidOperationException("The database did not return the created contractor.");
+
+                        user.Id = contractor.User.Id;
+                        user.CreatedAt = contractor.CreatedAt;
+                    }
+                    else
+                    {
+                        var newId = await _coreUnitRepositories.UsersRepository.CreateUserAsync(user);
+                        if (!Guid.TryParse(newId, out var id))
+                            throw new InvalidOperationException("The database did not return the created user id.");
+
                         user.Id = id;
+                        user.CreatedAt = DateTime.UtcNow;
+                    }
                 });
 
-                return Result.Success(user);
+                return Result.Success(new UserCreationResult
+                {
+                    User = user,
+                    TemporaryPassword = temporaryPassword
+                });
+            }
+            catch (PostgresException ex) when (ex.SqlState == PostgresErrorCodes.UniqueViolation)
+            {
+                return Failure<UserCreationResult>(ErrorCodes.Conflict);
             }
             catch (ApiException ex)
             {
-                return Result.Failed<Users>(ex.ToError());
+                return Result.Failed<UserCreationResult>(ex.ToError());
             }
         }
+
+        private static string GenerateTemporaryPassword()
+        {
+            const string alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789-_";
+            return string.Create(24, alphabet, static (password, chars) =>
+            {
+                for (var index = 0; index < password.Length; index++)
+                    password[index] = chars[RandomNumberGenerator.GetInt32(chars.Length)];
+            });
+        }
+
+        private static IResult<T> Failure<T>(string code) =>
+            Result.Failed<T>(new Error(code, code));
         #endregion
         #region GetUserById
-        public async Task<IResult<Users>> GetUserById(Guid id)
+        public async Task<IResult<Users>> GetUserById(Guid id, Guid? companyId = null)
         {
             try
             {
@@ -68,7 +127,7 @@ namespace Trazent.Core.Implementations.Services
                     _dbContext.Transaction);
 
                 return await _coreUnitRepositories.UsersRepository
-                    .GetUserById(id)
+                    .GetUserById(id, companyId)
                     .MapAsync(Result.Success);
             }
             catch (ApiException ex)
@@ -112,17 +171,25 @@ namespace Trazent.Core.Implementations.Services
                     _dbContext.Connection,
                     _dbContext.Transaction);
 
+                var updated = false;
                 await _dbContext.ExecuteInTransactionAsync(async () => 
                 {
                     _coreUnitRepositories.SetConnection(
                         _dbContext.Connection,
                         _dbContext.Transaction);
 
-                    await _coreUnitRepositories.UsersRepository
+                    updated = await _coreUnitRepositories.UsersRepository
                         .UpdateUserByIdAsync(user);
                 });
 
+                if (!updated)
+                    return Failure<Users>(ErrorCodes.NotFound);
+
                 return Result.Success(user);
+            }
+            catch (PostgresException ex) when (ex.SqlState == PostgresErrorCodes.UniqueViolation)
+            {
+                return Failure<Users>(ErrorCodes.Conflict);
             }
             catch (ApiException ex)
             {
@@ -142,22 +209,27 @@ namespace Trazent.Core.Implementations.Services
                     _dbContext.Transaction);
 
                 Users? user = await _coreUnitRepositories.UsersRepository
-                    .GetUserById(userId);
+                    .GetUserById(userId, companyId);
 
-                if (user == null || user.Company.Id != companyId)
-                    throw new ApiException(ErrorCodes.NotFoundElement);
+                if (user is null)
+                    throw new ApiException(ErrorCodes.NotFound);
 
+                var updated = false;
                 await _dbContext.ExecuteInTransactionAsync(async () =>
                 {
                     _coreUnitRepositories.SetConnection(
                         _dbContext.Connection,
                         _dbContext.Transaction);
 
-                    await _coreUnitRepositories.UsersRepository
+                    updated = await _coreUnitRepositories.UsersRepository
                         .ChangeIsActiveAsync(userId, companyId, status);
                 });
 
+                if (!updated)
+                    throw new ApiException(ErrorCodes.NotFound);
+
                 user.Status = status;
+                user.IsActive = status == StatusTypeEnum.ACTIVE;
 
                 return Result.Success(user);
             }

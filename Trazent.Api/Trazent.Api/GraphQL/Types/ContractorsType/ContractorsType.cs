@@ -3,7 +3,7 @@ using Trazent.Infraestructure.Common.Enums;
 
 namespace Trazent.Api.GraphQL.Types.ContractorsType
 {
-    [GraphType("contractorsType")]
+    [GraphType("Contractor")]
     public class ContractorsType
     {
         public Guid Id { get; set; }

@@ -1,4 +1,3 @@
-using Microsoft.AspNetCore.Identity;
 using Trazent.Api.Core.Implementations.Repositories;
 using Trazent.Api.DataAccess;
 using Trazent.Core.Infraestructure.Repositories;
@@ -15,7 +14,6 @@ public class ContractorsServices : IContractorsServices
 {
     private readonly IAppDbContext _dbContext;
     private readonly ICoreUnitRepositories _repositories;
-    private readonly PasswordHasher<Users> _passwordHasher = new();
 
     public ContractorsServices(IAppDbContext dbContext, ICoreUnitRepositories repositories)
     {
@@ -28,36 +26,6 @@ public class ContractorsServices : IContractorsServices
         await _dbContext.EnsureConnectionAsync();
         _repositories.SetConnection(_dbContext.Connection, _dbContext.Transaction);
         return _repositories.ContractorsRepository;
-    }
-
-    public async Task<IResult<Contractors>> CreateContractorAsync(Contractors contractor, string? password)
-    {
-        try
-        {
-            if (string.IsNullOrWhiteSpace(password))
-                throw new ApiException(ErrorCodes.PasswordIsRequired, nameof(password));
-
-            var repository = await GetRepositoryAsync();
-
-            Contractors? created = null;
-
-            await _dbContext.ExecuteInTransactionAsync(async () =>
-            {
-                _repositories.SetConnection(_dbContext.Connection, _dbContext.Transaction);
-                var securityStamp = Guid.NewGuid().ToString("N");
-                var concurrencyStamp = Guid.NewGuid().ToString("N");
-                var passwordHash = _passwordHasher.HashPassword(contractor.User, password);
-                created = await repository.CreateContractorAsync(contractor, passwordHash, securityStamp, concurrencyStamp);
-            });
-
-            if (created is null) throw new ApiException(ErrorCodes.NotFoundElement);
-
-            return Result.Success(created);
-        }
-        catch (ApiException ex) 
-        { 
-            return Result.Failed<Contractors>(ex.ToError()); 
-        }
     }
 
     public async Task<IResult<Contractors>> GetContractorByIdAsync(Guid id, Guid? companyId = null)

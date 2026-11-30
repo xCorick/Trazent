@@ -1,29 +1,39 @@
-﻿using Microsoft.Extensions.Configuration;
-using Microsoft.Extensions.Logging;
+﻿using Microsoft.Extensions.Logging;
 using Npgsql;
 using Trazent.DataAccess;
 
 
 namespace Trazent.Api.DataAccess
 {
+    /// <summary>
+    /// Opens the connection to the database associated with the request's company.
+    /// It is scoped: each request resolves its connection string from the catalog using the
+    /// company code set in <see cref="ITenantContext"/>.
+    /// </summary>
     public class DatabaseConnection : IDatabaseConnection
     {
-        private readonly string _connectionString;
+        private readonly TenantCatalog _catalog;
+        private readonly ITenantContext _tenant;
         private readonly ILogger<DatabaseConnection> _logger;
 
-        public DatabaseConnection(IConfiguration configuration, ILogger<DatabaseConnection> logger)
+        public DatabaseConnection(TenantCatalog catalog, ITenantContext tenant, ILogger<DatabaseConnection> logger)
         {
-            _connectionString = configuration.GetConnectionString("ApplicationDBServer") 
-                ?? throw new ArgumentNullException("Connection string 'ApplicationDBServer' not found in configuration.");
+            _catalog = catalog;
+            _tenant = tenant;
             _logger = logger;
         }
 
         public async Task<NpgsqlConnection> CreateConnectionAsync(CancellationToken cancellationToken)
         {
+            var companyCode = _tenant.CompanyCode;
+            if (companyCode is null || !_catalog.TryGetConnectionString(companyCode, out var connectionString))
+                throw new InvalidOperationException(
+                    "Unable to resolve the company for this request. Ensure the company middleware has been executed before accessing the tenant context.");
+
             NpgsqlConnection? connection = null;
             try
             {
-                connection = new NpgsqlConnection(_connectionString);
+                connection = new NpgsqlConnection(connectionString);
                 await connection.OpenAsync(cancellationToken);
 
                 _logger.LogInformation("Database connection established successfully.");

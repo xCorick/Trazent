@@ -1,5 +1,6 @@
 import { env } from '@/config/env';
 import { ApiError } from './apiError';
+import { companyStorage } from './companyStorage';
 import { tokenStorage } from './tokenStorage';
 
 const TIMEOUT_MS = 15_000;
@@ -35,6 +36,8 @@ export async function graphql<TData>(document: string, variables?: object): Prom
   const headers: Record<string, string> = { 'Content-Type': 'application/json', Accept: 'application/json' };
   const token = tokenStorage.getAccessToken();
   if (token) headers.Authorization = `Bearer ${token}`;
+  const companyCode = companyStorage.get();
+  if (companyCode) headers['X-Company-Code'] = companyCode;
 
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), TIMEOUT_MS);

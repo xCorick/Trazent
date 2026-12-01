@@ -2,29 +2,37 @@ import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { env } from '@/config/env';
 import { errorMessage } from '@/services/apiError';
+import { COMPANY_CODE_PATTERN, companyStorage } from '@/services/companyStorage';
 import { spacing } from '@/theme/tokens';
 import { AppButton, Banner, TextField } from '@/ui';
 import { useSession } from '../SessionProvider';
 
-const DEMO = { email: 'contratista@trazent.mx', password: 'demo1234' };
+const DEMO = { companyCode: 'demo', email: 'contratista@trazent.mx', password: 'demo1234' };
 
 export function LoginForm() {
   const { login } = useSession();
+  // Se pide la primera vez; después ya viene lleno con el código guardado.
+  const [companyCode, setCompanyCode] = useState(() => companyStorage.get() ?? '');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
-  const submit = async (credentials = { email, password }) => {
-    if (!credentials.email.trim() || !credentials.password) {
-      setError('Escribe tu correo y tu contraseña.');
+  const submit = async (credentials = { companyCode, email, password }) => {
+    const code = credentials.companyCode.trim().toLowerCase();
+    if (!code || !credentials.email.trim() || !credentials.password) {
+      setError('Escribe el código de tu empresa, tu correo y tu contraseña.');
+      return;
+    }
+    if (!COMPANY_CODE_PATTERN.test(code)) {
+      setError('El código de empresa solo lleva minúsculas, números y guiones (3 a 40 caracteres).');
       return;
     }
     setError(null);
     setSubmitting(true);
     try {
       // Al cambiar la sesión, el layout raíz lleva al usuario a sus pestañas.
-      await login({ email: credentials.email.trim(), password: credentials.password });
+      await login({ companyCode: code, email: credentials.email.trim(), password: credentials.password });
     } catch (err) {
       setError(errorMessage(err));
       setSubmitting(false);
@@ -33,6 +41,15 @@ export function LoginForm() {
 
   return (
     <View style={styles.form}>
+      <TextField
+        label="Código de empresa"
+        value={companyCode}
+        onChangeText={setCompanyCode}
+        placeholder="mi-empresa"
+        autoCapitalize="none"
+        autoCorrect={false}
+        returnKeyType="next"
+      />
       <TextField
         label="Correo electrónico"
         value={email}
@@ -66,6 +83,7 @@ export function LoginForm() {
           label="Entrar con la cuenta de demostración"
           variant="ghost"
           onPress={() => {
+            setCompanyCode(DEMO.companyCode);
             setEmail(DEMO.email);
             setPassword(DEMO.password);
             void submit(DEMO);

@@ -1,7 +1,9 @@
 import { env } from '@/config/env';
 import { mockApi } from '@/mocks/mockApi';
+import { Role, UserStatus } from '@/types';
 import type {
   Attendance,
+  ChangePasswordRequest,
   CheckInRequest,
   Evidence,
   LoginRequest,
@@ -12,7 +14,9 @@ import type {
   UploadEvidenceRequest,
   User,
 } from '@/types';
+import { ApiError } from './apiError';
 import { ATTENDANCE_FIELDS, EVIDENCE_FIELDS, SITE_FIELDS, TASK_FIELDS, USER_FIELDS } from './fragments';
+import { companyStorage } from './companyStorage';
 import { gql, graphql } from './graphql';
 import { uploadImage } from './imageUpload';
 
@@ -28,6 +32,7 @@ const LOGIN = gql`
       login(input: $input) {
         accessToken
         refreshToken
+        mustChangePassword
         user {
           ...UserFields
         }
@@ -45,11 +50,101 @@ const LOGOUT = gql`
   }
 `;
 
+const CHANGE_PASSWORD = gql`
+  mutation ChangePassword($input: ChangePasswordInput!) {
+    auth {
+      changePassword(input: $input)
+    }
+  }
+`;
+
+const REFRESH = gql`
+  mutation Refresh($refreshToken: String!) {
+    auth {
+      refresh(refreshToken: $refreshToken) {
+        accessToken
+        refreshToken
+        mustChangePassword
+        user {
+          ...UserFields
+        }
+      }
+    }
+  }
+  ${USER_FIELDS}
+`;
+
+/** La API manda los enums como texto (`CONTRACTOR`); la app los usa como número (Role.Contractor = 2). */
+const ROLE_BY_NAME: Record<string, Role> = {
+  ADMIN: Role.Admin,
+  SUPERVISOR: Role.Supervisor,
+  CONTRACTOR: Role.Contractor,
+};
+const STATUS_BY_NAME: Record<string, UserStatus> = {
+  ACTIVE: UserStatus.Active,
+  INACTIVE: UserStatus.Inactive,
+  SUSPENDED: UserStatus.Suspended,
+};
+
+function normalizeSession(session: LoginResponse): LoginResponse {
+  const { role, status } = session.user as { role: Role | string; status: UserStatus | string };
+  return {
+    ...session,
+    mustChangePassword: Boolean(session.mustChangePassword),
+    user: {
+      ...session.user,
+      role: typeof role === 'string' ? (ROLE_BY_NAME[role] ?? Number(role)) : role,
+      status: typeof status === 'string' ? (STATUS_BY_NAME[status] ?? Number(status)) : status,
+    },
+  };
+}
+
+/**
+ * La API responde con códigos (`UNAUTHENTICATED`, `BAD_USER_INPUT`…), no con mensajes para el
+ * usuario. Aquí se traducen según la operación; sin red, fetch lanza un TypeError.
+ */
+function friendlyError(error: unknown, messages: Partial<Record<number, string>>): unknown {
+  if (!(error instanceof ApiError)) {
+    return new ApiError('No se pudo conectar con el servidor. Revisa tu conexión e intenta de nuevo.', 0);
+  }
+  const message = messages[error.status];
+  return message ? new ApiError(message, error.status) : error;
+}
+
 export const authService = {
   login: async (input: LoginRequest): Promise<LoginResponse> => {
     if (mocksEnabled) return mockApi.auth.login(input);
-    const data = await graphql<{ auth: { login: LoginResponse } }>(LOGIN, { input });
-    return data.auth.login;
+    // El encabezado X-Company-Code debe ir desde esta primera petición.
+    await companyStorage.save(input.companyCode);
+    try {
+      const data = await graphql<{ auth: { login: LoginResponse } }>(LOGIN, { input });
+      return normalizeSession(data.auth.login);
+    } catch (error) {
+      throw friendlyError(error, {
+        401: 'Correo o contraseña incorrectos.',
+        404: 'No encontramos esa empresa. Revisa el código de empresa.',
+        422: 'Revisa el código de empresa, tu correo y tu contraseña.',
+      });
+    }
+  },
+  /**
+   * Cambia la contraseña temporal. El token actual sigue marcado con must_change_password,
+   * así que después se renueva la sesión con el refresh token para obtener uno limpio.
+   */
+  changePassword: async (input: ChangePasswordRequest, session: LoginResponse): Promise<LoginResponse> => {
+    if (mocksEnabled) return { ...session, mustChangePassword: false };
+    try {
+      await graphql(CHANGE_PASSWORD, { input });
+      const data = await graphql<{ auth: { refresh: LoginResponse } }>(REFRESH, {
+        refreshToken: session.refreshToken,
+      });
+      return normalizeSession(data.auth.refresh);
+    } catch (error) {
+      throw friendlyError(error, {
+        401: 'Tu sesión venció. Vuelve a iniciar sesión.',
+        422: 'La contraseña actual no es correcta.',
+      });
+    }
   },
   logout: async (): Promise<void> => {
     if (mocksEnabled) return mockApi.auth.logout();

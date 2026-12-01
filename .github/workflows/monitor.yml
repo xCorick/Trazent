@@ -1,0 +1,46 @@
+# Monitoreo sintético: cada 30 minutos revisa que producción responda y registra los tiempos.
+# Si algo falla, el job queda en rojo (GitHub avisa por correo) y se abre un issue "Incidente".
+# Complementa a Grafana Cloud (métricas, registros y trazas que envía la API con OpenTelemetry).
+# Nota: en el plan gratuito de Render estas visitas también evitan que la API se duerma.
+name: Monitor
+
+on:
+  schedule:
+    - cron: '*/30 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Revisar API y panel web
+        id: probe
+        run: |
+          set +e
+          status=0
+          probe() {
+            local name="$1" url="$2"
+            out=$(curl -s -o /dev/null --max-time 90 -w '%{http_code} %{time_total}' "$url")
+            code=${out%% *}; secs=${out##* }
+            echo "| $name | $url | $code | ${secs}s |" >> "$GITHUB_STEP_SUMMARY"
+            [ "$code" = "200" ] || status=1
+          }
+          echo "| Revisión | URL | HTTP | Tiempo |" >> "$GITHUB_STEP_SUMMARY"
+          echo "|---|---|---|---|" >> "$GITHUB_STEP_SUMMARY"
+          probe "API viva" "${{ vars.API_URL }}/health"
+          probe "API + bases" "${{ vars.API_URL }}/health/ready"
+          probe "Panel web" "${{ vars.WEB_URL }}/"
+          exit $status
+
+      - name: Abrir issue de incidente
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh issue create --repo "${{ github.repository }}" \
+            --title "Incidente: producción no responde ($(date -u +'%Y-%m-%d %H:%M UTC'))" \
+            --body "El monitor programado falló. Detalle: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"

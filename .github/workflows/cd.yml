@@ -1,0 +1,193 @@
+# Despliegue continuo (CD): se ejecuta SOLO cuando el workflow "CI" termina con éxito en main.
+# Despliega únicamente lo que cambió en el último merge y al final corre pruebas de sistema
+# (smoke tests) contra producción.
+#
+# Secretos (Settings → Secrets and variables → Actions → Secrets):
+#   RENDER_DEPLOY_HOOK_URL  Render → servicio de la API → Settings → Deploy Hook
+#   VERCEL_TOKEN            vercel.com/account/tokens
+#   VERCEL_ORG_ID           .vercel/project.json después de `vercel link` (carpeta web/)
+#   VERCEL_PROJECT_ID       .vercel/project.json después de `vercel link`
+#   EXPO_TOKEN              expo.dev → Account settings → Access tokens
+# Variables (… → Variables):
+#   API_URL                 p. ej. https://trazent-api.onrender.com   (sin "/" final)
+#   WEB_URL                 p. ej. https://trazent.vercel.app         (sin "/" final)
+#   SMOKE_COMPANY_CODE      código de una empresa registrada en la API (p. ej. demo)
+name: CD
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      force_all:
+        description: 'Desplegar API, web y móvil aunque no hayan cambiado'
+        type: boolean
+        default: false
+
+concurrency:
+  group: cd-production
+  cancel-in-progress: false
+
+jobs:
+  changes:
+    # Solo después de un push a main con CI en verde (no por PRs), o manualmente.
+    if: >
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
+    runs-on: ubuntu-latest
+    outputs:
+      sha: ${{ steps.sha.outputs.sha }}
+      api: ${{ steps.diff.outputs.api }}
+      web: ${{ steps.diff.outputs.web }}
+      mobile: ${{ steps.diff.outputs.mobile }}
+    steps:
+      - id: sha
+        run: echo "sha=${{ github.event.workflow_run.head_sha || github.sha }}" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ steps.sha.outputs.sha }}
+          fetch-depth: 2
+      - name: Carpetas que cambiaron en el último merge
+        id: diff
+        run: |
+          if [ "${{ inputs.force_all }}" = "true" ]; then
+            echo "api=true" >> "$GITHUB_OUTPUT"; echo "web=true" >> "$GITHUB_OUTPUT"; echo "mobile=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          changed=$(git diff --name-only HEAD~1 HEAD)
+          echo "$changed"
+          has() { echo "$changed" | grep -qE "$1" && echo true || echo false; }
+          echo "api=$(has '^Trazent\.Api/')" >> "$GITHUB_OUTPUT"
+          echo "web=$(has '^(web/|package\.json|yarn\.lock)')" >> "$GITHUB_OUTPUT"
+          echo "mobile=$(has '^(mobile/|package\.json|yarn\.lock)')" >> "$GITHUB_OUTPUT"
+
+  deploy-api:
+    needs: changes
+    if: needs.changes.outputs.api == 'true'
+    runs-on: ubuntu-latest
+    environment:
+      name: production
+      url: ${{ vars.API_URL }}
+    steps:
+      - name: Disparar despliegue en Render (deploy hook)
+        env:
+          HOOK: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
+        run: curl -fsS -X POST "$HOOK"
+      - name: Esperar a que Render publique este commit
+        env:
+          SHA: ${{ needs.changes.outputs.sha }}
+        run: |
+          for i in $(seq 1 40); do
+            deployed=$(curl -fsS --max-time 60 "${{ vars.API_URL }}/version" | jq -r .commit || echo "")
+            echo "Intento $i: desplegado=${deployed:-sin respuesta}"
+            if [ "$deployed" = "$SHA" ]; then echo "Versión nueva en línea."; exit 0; fi
+            sleep 30
+          done
+          echo "::error::Render no publicó el commit $SHA en 20 minutos."
+          exit 1
+
+  deploy-web:
+    needs: changes
+    if: needs.changes.outputs.web == 'true'
+    runs-on: ubuntu-latest
+    environment:
+      name: production
+      url: ${{ vars.WEB_URL }}
+    env:
+      VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+      VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.changes.outputs.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Activar Yarn 4 (Corepack)
+        run: |
+          npm install -g corepack
+          corepack enable
+      - name: Instalar Vercel CLI
+        run: npm install --global vercel@latest
+      - name: Descargar configuración de producción de Vercel
+        run: vercel pull --yes --environment=production --token=${{ secrets.VERCEL_TOKEN }}
+      - name: Compilar
+        run: vercel build --prod --token=${{ secrets.VERCEL_TOKEN }}
+      - name: Publicar en producción
+        run: vercel deploy --prebuilt --prod --token=${{ secrets.VERCEL_TOKEN }}
+
+  deploy-mobile:
+    # Entrega continua: genera un APK de prueba (perfil "preview") en EAS Build.
+    needs: changes
+    if: needs.changes.outputs.mobile == 'true'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.changes.outputs.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Activar Yarn 4 (Corepack)
+        run: |
+          npm install -g corepack
+          corepack enable
+      - name: Instalar dependencias
+        run: yarn install --immutable
+        env:
+          HUSKY: 0
+      - uses: expo/expo-github-action@v8
+        with:
+          eas-version: latest
+          token: ${{ secrets.EXPO_TOKEN }}
+      - name: Solicitar APK a EAS Build
+        run: eas build --platform android --profile preview --non-interactive --no-wait
+
+  # Pruebas de SISTEMA contra producción (smoke tests) después de desplegar.
+  smoke:
+    needs: [changes, deploy-api, deploy-web]
+    if: ${{ always() && needs.changes.result == 'success' && !contains(needs.*.result, 'failure') }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.changes.outputs.sha }}
+      - name: API — salud y base de datos
+        run: |
+          curl -fsS --max-time 90 "${{ vars.API_URL }}/health"
+          curl -fsS --max-time 90 "${{ vars.API_URL }}/health/ready"
+      - name: API — login inválido debe responder UNAUTHENTICATED
+        run: |
+          body=$(curl -sS --max-time 90 -X POST "${{ vars.API_URL }}/graphql" \
+            -H "Content-Type: application/json" \
+            -H "X-Company-Code: ${{ vars.SMOKE_COMPANY_CODE }}" \
+            -d '{"query":"mutation($i: LoginInput!){ auth { login(input: $i){ accessToken } } }","variables":{"i":{"email":"smoke@trazent.mx","password":"x","companyCode":"${{ vars.SMOKE_COMPANY_CODE }}"}}}')
+          echo "$body"
+          echo "$body" | jq -e '.errors[0].extensions.code == "UNAUTHENTICATED"'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Activar Yarn 4 (Corepack)
+        run: |
+          npm install -g corepack
+          corepack enable
+      - run: yarn install --immutable
+        env:
+          HUSKY: 0
+      - name: Web — pruebas de sistema que no requieren cuentas de demostración
+        run: |
+          yarn workspace trazent-web exec playwright install --with-deps chromium
+          yarn workspace trazent-web test:e2e --project=chromium --grep "CP-S01|CP-S06"
+        env:
+          E2E_BASE_URL: ${{ vars.WEB_URL }}/
+      - name: Publicar reporte
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: smoke-playwright-report
+          path: web/playwright-report/

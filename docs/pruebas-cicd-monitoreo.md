@@ -6,30 +6,30 @@ trazas). Todo se ejecuta desde **GitHub Actions**.
 
 ## 1. Diagnóstico del repositorio (antes de este cambio)
 
-| Aspecto                    | Estado encontrado                                                                                                                                            |
-| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Pruebas unitarias          | **No existían.** No hay proyectos `*.Tests` en `Trazent.Api` ni Vitest/Jest en `web` y `mobile`.                                                             |
-| Pruebas de integración     | **No existían.** `ci.yml` tenía el comentario «Cuando haya pruebas: dotnet test…».                                                                           |
-| Lo que sí hacía `ci.yml`   | Prettier, ESLint, verificación de tipos, build de web y API, y aplicar migraciones/funciones en un PostgreSQL vacío (dos veces, para verificar idempotencia). |
-| Despliegue                 | `db-deploy.yml` aplica migraciones a Neon al fusionar. Web (Vercel) y API (Render) se despliegan por la integración Git de cada plataforma, fuera de Actions. |
-| Monitoreo                  | **No existía.** Solo los registros de consola de ASP.NET Core.                                                                                               |
+| Aspecto                  | Estado encontrado                                                                                                                                             |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Pruebas unitarias        | **No existían.** No hay proyectos `*.Tests` en `Trazent.Api` ni Vitest/Jest en `web` y `mobile`.                                                              |
+| Pruebas de integración   | **No existían.** `ci.yml` tenía el comentario «Cuando haya pruebas: dotnet test…».                                                                            |
+| Lo que sí hacía `ci.yml` | Prettier, ESLint, verificación de tipos, build de web y API, y aplicar migraciones/funciones en un PostgreSQL vacío (dos veces, para verificar idempotencia). |
+| Despliegue               | `db-deploy.yml` aplica migraciones a Neon al fusionar. Web (Vercel) y API (Render) se despliegan por la integración Git de cada plataforma, fuera de Actions. |
+| Monitoreo                | **No existía.** Solo los registros de consola de ASP.NET Core.                                                                                                |
 
 La verificación de migraciones del job `db` es una comprobación de base de datos, no una prueba de integración de la
 aplicación: no ejercita la API contra la base.
 
 ## 2. Qué se agregó
 
-| Archivo                                                       | Para qué                                                                                   |
-| ------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
-| `Trazent.Api/Trazent.Tests.Unit/`                             | Pruebas **unitarias** de la API (xUnit). Ejemplo: `TenantCatalogTests.cs`.                 |
-| `Trazent.Api/Trazent.Tests.Integration/`                      | Pruebas de **integración**: API completa en memoria + PostgreSQL real con las migraciones. |
-| `web/vitest.config.ts`, `web/src/utils/__tests__/*.test.ts`   | Pruebas **unitarias** del panel web (Vitest).                                              |
-| `mobile/vitest.config.ts`, `mobile/src/**/__tests__/*.test.ts` | Pruebas **unitarias** de la app móvil (lógica pura, Vitest).                               |
-| `web/playwright.config.ts`, `web/e2e/*.spec.ts`               | Pruebas de **sistema** (extremo a extremo) del panel en Chromium escritorio y móvil.       |
-| `.github/workflows/ci.yml` (modificado)                       | Corre las pruebas en cada pull request y push a `main`.                                    |
-| `.github/workflows/cd.yml`                                    | **Despliegue continuo** a Render (API), Vercel (web) y EAS Build (APK) + smoke tests.      |
-| `.github/workflows/monitor.yml`                               | Monitoreo sintético cada 30 min; abre un issue si producción no responde.                  |
-| `Trazent.Api/Trazent.Api/Observability/`                      | OpenTelemetry (métricas, registros y trazas) y endpoints `/health`, `/health/ready`, `/version`. |
+| Archivo                                                        | Para qué                                                                                         |
+| -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| `Trazent.Api/Trazent.Tests.Unit/`                              | Pruebas **unitarias** de la API (xUnit). Ejemplo: `TenantCatalogTests.cs`.                       |
+| `Trazent.Api/Trazent.Tests.Integration/`                       | Pruebas de **integración**: API completa en memoria + PostgreSQL real con las migraciones.       |
+| `web/vitest.config.ts`, `web/src/utils/__tests__/*.test.ts`    | Pruebas **unitarias** del panel web (Vitest).                                                    |
+| `mobile/vitest.config.ts`, `mobile/src/**/__tests__/*.test.ts` | Pruebas **unitarias** de la app móvil (lógica pura, Vitest).                                     |
+| `web/playwright.config.ts`, `web/e2e/*.spec.ts`                | Pruebas de **sistema** (extremo a extremo) del panel en Chromium escritorio y móvil.             |
+| `.github/workflows/ci.yml` (modificado)                        | Corre las pruebas en cada pull request y push a `main`.                                          |
+| `.github/workflows/cd.yml`                                     | **Despliegue continuo** a Render (API), Vercel (web) y EAS Build (APK) + smoke tests.            |
+| `.github/workflows/monitor.yml`                                | Monitoreo sintético cada 30 min; abre un issue si producción no responde.                        |
+| `Trazent.Api/Trazent.Api/Observability/`                       | OpenTelemetry (métricas, registros y trazas) y endpoints `/health`, `/health/ready`, `/version`. |
 
 ## 3. Preparación local (una sola vez, la hace un integrante)
 
@@ -62,11 +62,11 @@ Los paquetes de OpenTelemetry del `.csproj` usan `1.*` (última versión estable
 Prueban una función o clase **aislada**, sin base de datos ni red. Cada integrante agrega su archivo siguiendo los
 ejemplos y lo reporta en el documento con la captura del job en Actions.
 
-| Capa  | Herramienta | Dónde va el archivo                                   | Ejemplos de candidatos                                              |
-| ----- | ----------- | ----------------------------------------------------- | ------------------------------------------------------------------- |
-| API   | xUnit       | `Trazent.Api/Trazent.Tests.Unit/<Clase>Tests.cs`      | `TenantCatalog` (hecho), `Result`/`Error`, extensiones funcionales  |
-| Web   | Vitest      | `web/src/<carpeta>/__tests__/<modulo>.test.ts`        | `geo`, `companyCode`, `validation` (hechos), `format`, `csv`         |
-| Móvil | Vitest      | `mobile/src/<carpeta>/__tests__/<modulo>.test.ts`     | `previewGeofence` (hecho), `utils/format`, `utils/geo`, `offline/outbox` |
+| Capa  | Herramienta | Dónde va el archivo                               | Ejemplos de candidatos                                                   |
+| ----- | ----------- | ------------------------------------------------- | ------------------------------------------------------------------------ |
+| API   | xUnit       | `Trazent.Api/Trazent.Tests.Unit/<Clase>Tests.cs`  | `TenantCatalog` (hecho), `Result`/`Error`, extensiones funcionales       |
+| Web   | Vitest      | `web/src/<carpeta>/__tests__/<modulo>.test.ts`    | `geo`, `companyCode`, `validation` (hechos), `format`, `csv`             |
+| Móvil | Vitest      | `mobile/src/<carpeta>/__tests__/<modulo>.test.ts` | `previewGeofence` (hecho), `utils/format`, `utils/geo`, `offline/outbox` |
 
 Convención de nombres: `Metodo_Condicion_ResultadoEsperado` en C# y frases en español en `it(...)`.
 
@@ -76,27 +76,27 @@ Convención de nombres: `Metodo_Condicion_ResultadoEsperado` en C# y frases en e
 real (contenedor `postgres:17` del job `api-integration`) donde primero se aplican **todas** las migraciones y
 funciones de `db/`. Se crea un administrador de prueba y se verifica:
 
-| Caso                                                   | Capas que integra                                       |
-| ------------------------------------------------------ | ------------------------------------------------------- |
-| Sin `X-Company-Code` → 400 `BAD_USER_INPUT`            | Middleware de empresa                                   |
-| Empresa inexistente → 404 `NOT_FOUND`                  | Middleware + catálogo de empresas                       |
-| Login con contraseña incorrecta → `UNAUTHENTICATED`    | GraphQL → servicio → repositorio → `get_user_for_login` |
-| Login correcto → token → `companies.mine` con datos    | Todo lo anterior + JWT + autorización por rol + base    |
-| Operación protegida sin token → error                  | Autorización                                            |
-| `/health` y `/health/ready`                            | Health checks + conexión a la base                      |
+| Caso                                                | Capas que integra                                       |
+| --------------------------------------------------- | ------------------------------------------------------- |
+| Sin `X-Company-Code` → 400 `BAD_USER_INPUT`         | Middleware de empresa                                   |
+| Empresa inexistente → 404 `NOT_FOUND`               | Middleware + catálogo de empresas                       |
+| Login con contraseña incorrecta → `UNAUTHENTICATED` | GraphQL → servicio → repositorio → `get_user_for_login` |
+| Login correcto → token → `companies.mine` con datos | Todo lo anterior + JWT + autorización por rol + base    |
+| Operación protegida sin token → error               | Autorización                                            |
+| `/health` y `/health/ready`                         | Health checks + conexión a la base                      |
 
 ### 4.3 Sistema (automática en CI y después de cada despliegue)
 
 Playwright abre el panel compilado en un navegador real (Chromium de escritorio y emulación de Pixel 7):
 
-| ID     | Caso                                                         |
-| ------ | ------------------------------------------------------------ |
-| CP-S01 | Ruta protegida sin sesión redirige a inicio de sesión        |
-| CP-S02 | Administrador inicia sesión y llega al panel                 |
-| CP-S03 | Credenciales incorrectas muestran mensaje de error           |
-| CP-S04 | Supervisor abre la sección de tareas                         |
-| CP-S05 | Supervisor no puede entrar a usuarios (solo administrador)   |
-| CP-S06 | La PWA publica su manifiesto                                 |
+| ID     | Caso                                                       |
+| ------ | ---------------------------------------------------------- |
+| CP-S01 | Ruta protegida sin sesión redirige a inicio de sesión      |
+| CP-S02 | Administrador inicia sesión y llega al panel               |
+| CP-S03 | Credenciales incorrectas muestran mensaje de error         |
+| CP-S04 | Supervisor abre la sección de tareas                       |
+| CP-S05 | Supervisor no puede entrar a usuarios (solo administrador) |
+| CP-S06 | La PWA publica su manifiesto                               |
 
 En pull requests corren contra el panel en **modo simulado** (`VITE_USE_MOCKS=true`), por lo que no dependen de que
 la API esté terminada. Después de desplegar, `cd.yml` corre CP-S01 y CP-S06 contra producción y además prueba la API
@@ -121,7 +121,7 @@ Como el proyecto todavía no está terminado, esto funciona igual mientras se si
 ### Configuración (una vez)
 
 1. **Render (API):** servicio → Settings → **Auto-Deploy: Off** (para que solo despliegue Actions) y copiar el
-   **Deploy Hook**. En *Health Check Path* poner `/health`.
+   **Deploy Hook**. En _Health Check Path_ poner `/health`.
 2. **Vercel (web):** en `web/`, `npx vercel link`; copiar `orgId` y `projectId` de `web/.vercel/project.json`. Crear
    un token en vercel.com/account/tokens. `web/vercel.json` ya desactiva el despliegue automático de `main` por Git
    (las vistas previas de PR siguen funcionando).
@@ -130,7 +130,7 @@ Como el proyecto todavía no está terminado, esto funciona igual mientras se si
 4. **GitHub → Settings → Secrets and variables → Actions:**
    - Secrets: `RENDER_DEPLOY_HOOK_URL`, `VERCEL_TOKEN`, `VERCEL_ORG_ID`, `VERCEL_PROJECT_ID`, `EXPO_TOKEN`.
    - Variables: `API_URL`, `WEB_URL`, `SMOKE_COMPANY_CODE`.
-5. **GitHub → Settings → Environments → production:** opcionalmente agregar *Required reviewers* para aprobar cada
+5. **GitHub → Settings → Environments → production:** opcionalmente agregar _Required reviewers_ para aprobar cada
    despliegue (eso convierte el flujo en **entrega** continua en lugar de **despliegue** continuo).
 
 ## 6. Monitoreo (métricas, registros y trazas)
@@ -138,11 +138,11 @@ Como el proyecto todavía no está terminado, esto funciona igual mientras se si
 Herramienta: **OpenTelemetry** en la API, exportando por OTLP a **Grafana Cloud** (plan gratuito), que guarda
 métricas (Prometheus/Mimir), registros (Loki) y trazas (Tempo) y las muestra en Grafana.
 
-| Pilar     | Qué se recolecta                                                                                       | Dónde se ve en Grafana                          |
-| --------- | ------------------------------------------------------------------------------------------------------ | ----------------------------------------------- |
+| Pilar     | Qué se recolecta                                                                                            | Dónde se ve en Grafana                                      |
+| --------- | ----------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------- |
 | Métricas  | Duración y código de cada petición HTTP, conexiones de Kestrel, GC/hilos de .NET, pool y comandos de Npgsql | Explore → Metrics (`http_server_request_duration_seconds…`) |
-| Registros | Todos los `ILogger` de la API, estructurados y con `trace_id`                                          | Explore → Logs (`service_name="trazent-api"`)   |
-| Trazas    | Cada `POST /graphql` con sus consultas a PostgreSQL y llamadas HTTP (Cloudinary, Expo Push)            | Explore → Traces / Application Observability    |
+| Registros | Todos los `ILogger` de la API, estructurados y con `trace_id`                                               | Explore → Logs (`service_name="trazent-api"`)               |
+| Trazas    | Cada `POST /graphql` con sus consultas a PostgreSQL y llamadas HTTP (Cloudinary, Expo Push)                 | Explore → Traces / Application Observability                |
 
 Pasos:
 
@@ -159,19 +159,19 @@ una tabla de tiempos en el resumen de la ejecución y abre un issue «Incidente�
 
 ## 7. Evidencias sugeridas para el documento
 
-| Sección      | Captura                                                                                          |
-| ------------ | ------------------------------------------------------------------------------------------------ |
-| Unitarias    | Job `api`, `web` y `mobile` en verde con el conteo de pruebas; código de la prueba de cada integrante. |
-| Integración  | Job `api-integration` (aplicación de migraciones + `dotnet test` con los 7 casos).               |
-| Sistema      | Job `e2e-web` y el reporte HTML de Playwright; job `smoke` de `cd.yml`.                         |
-| CI/CD        | Pestaña Actions con CI → CD encadenados; secretos configurados (sin valores); deploy en Render/Vercel/EAS. |
-| Monitoreo    | Grafana: métricas, logs y una traza; resumen del workflow `Monitor`; un issue de incidente de prueba.  |
+| Sección     | Captura                                                                                                    |
+| ----------- | ---------------------------------------------------------------------------------------------------------- |
+| Unitarias   | Job `api`, `web` y `mobile` en verde con el conteo de pruebas; código de la prueba de cada integrante.     |
+| Integración | Job `api-integration` (aplicación de migraciones + `dotnet test` con los 7 casos).                         |
+| Sistema     | Job `e2e-web` y el reporte HTML de Playwright; job `smoke` de `cd.yml`.                                    |
+| CI/CD       | Pestaña Actions con CI → CD encadenados; secretos configurados (sin valores); deploy en Render/Vercel/EAS. |
+| Monitoreo   | Grafana: métricas, logs y una traza; resumen del workflow `Monitor`; un issue de incidente de prueba.      |
 
 ## 8. Fuentes
 
-- ISTQB, *Standard Glossary of Terms used in Software Testing* (niveles de prueba).
-- Microsoft Learn, *Integration tests in ASP.NET Core*.
-- Playwright, *Continuous Integration*.
-- Render, *Deploy Hooks*. Vercel, *How can I use GitHub Actions with Vercel?*. Expo, *expo-github-action*.
-- Microsoft Learn, *.NET observability with OpenTelemetry*; OpenTelemetry, *.NET Getting Started*.
-- Grafana Labs, *Send data to the Grafana Cloud OTLP endpoint*.
+- ISTQB, _Standard Glossary of Terms used in Software Testing_ (niveles de prueba).
+- Microsoft Learn, _Integration tests in ASP.NET Core_.
+- Playwright, _Continuous Integration_.
+- Render, _Deploy Hooks_. Vercel, _How can I use GitHub Actions with Vercel?_. Expo, _expo-github-action_.
+- Microsoft Learn, _.NET observability with OpenTelemetry_; OpenTelemetry, _.NET Getting Started_.
+- Grafana Labs, _Send data to the Grafana Cloud OTLP endpoint_.

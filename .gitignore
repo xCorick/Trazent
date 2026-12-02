@@ -43,3 +43,9 @@ Thumbs.db
 
 # Archivos a borrar a mano
 _to_delete/
+
+# Resultados de pruebas (Vitest, Playwright, dotnet test)
+test-results/
+playwright-report/
+coverage/
+TestResults/

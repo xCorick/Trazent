@@ -15,7 +15,7 @@ namespace Trazent.Tests.Integration;
 /// </summary>
 public sealed class TrazentApiFactory : WebApplicationFactory<Program>
 {
-    public const string CompanyCode = "ci";
+    public const string CompanyCode = "pruebas";
     public const string AdminEmail = "admin.ci@trazent.mx";
     public const string AdminPassword = "Prueba-CI-2026!";
     public const string CompanyName = "Empresa de integración";

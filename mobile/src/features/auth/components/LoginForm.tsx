@@ -10,7 +10,7 @@ import { useSession } from '../SessionProvider';
 const DEMO = { companyCode: 'demo', email: 'contratista@trazent.mx', password: 'demo1234' };
 
 export function LoginForm() {
-  const { login } = useSession();
+  const { login, notice } = useSession();
   // Se pide la primera vez; después ya viene lleno con el código guardado.
   const [companyCode, setCompanyCode] = useState(() => companyStorage.get() ?? '');
   const [email, setEmail] = useState('');
@@ -41,6 +41,11 @@ export function LoginForm() {
 
   return (
     <View style={styles.form}>
+      {notice && !error && (
+        <Banner tone="orange" icon="warning">
+          {notice}
+        </Banner>
+      )}
       <TextField
         label="Código de empresa"
         value={companyCode}

@@ -1,6 +1,6 @@
 import { env } from '@/config/env';
 import { mockApi } from '@/mocks/mockApi';
-import { Role, UserStatus } from '@/types';
+import { TaskStatus } from '@/types';
 import type {
   Attendance,
   ChangePasswordRequest,
@@ -13,11 +13,17 @@ import type {
   Task,
   UploadEvidenceRequest,
   User,
+  AttendanceType,
+  GeofenceStatus,
+  ReviewStatus,
+  SyncStatus,
+  VerificationMethod,
 } from '@/types';
 import { ApiError } from './apiError';
 import { ATTENDANCE_FIELDS, EVIDENCE_FIELDS, SITE_FIELDS, TASK_FIELDS, USER_FIELDS } from './fragments';
 import { companyStorage } from './companyStorage';
 import { gql, graphql } from './graphql';
+import { normalizeSession, session } from './session';
 import { uploadImage } from './imageUpload';
 
 /**
@@ -58,55 +64,16 @@ const CHANGE_PASSWORD = gql`
   }
 `;
 
-const REFRESH = gql`
-  mutation Refresh($refreshToken: String!) {
-    auth {
-      refresh(refreshToken: $refreshToken) {
-        accessToken
-        refreshToken
-        mustChangePassword
-        user {
-          ...UserFields
-        }
-      }
-    }
-  }
-  ${USER_FIELDS}
-`;
-
-/** La API manda los enums como texto (`CONTRACTOR`); la app los usa como número (Role.Contractor = 2). */
-const ROLE_BY_NAME: Record<string, Role> = {
-  ADMIN: Role.Admin,
-  SUPERVISOR: Role.Supervisor,
-  CONTRACTOR: Role.Contractor,
-};
-const STATUS_BY_NAME: Record<string, UserStatus> = {
-  ACTIVE: UserStatus.Active,
-  INACTIVE: UserStatus.Inactive,
-  SUSPENDED: UserStatus.Suspended,
-};
-
-function normalizeSession(session: LoginResponse): LoginResponse {
-  const { role, status } = session.user as { role: Role | string; status: UserStatus | string };
-  return {
-    ...session,
-    mustChangePassword: Boolean(session.mustChangePassword),
-    user: {
-      ...session.user,
-      role: typeof role === 'string' ? (ROLE_BY_NAME[role] ?? Number(role)) : role,
-      status: typeof status === 'string' ? (STATUS_BY_NAME[status] ?? Number(status)) : status,
-    },
-  };
-}
-
 /**
  * La API responde con códigos (`UNAUTHENTICATED`, `BAD_USER_INPUT`…), no con mensajes para el
  * usuario. Aquí se traducen según la operación; sin red, fetch lanza un TypeError.
  */
 function friendlyError(error: unknown, messages: Partial<Record<number, string>>): unknown {
   if (!(error instanceof ApiError)) {
-    return new ApiError('No se pudo conectar con el servidor. Revisa tu conexión e intenta de nuevo.', 0);
+    return new ApiError('No se pudo conectar con el servidor. Revisa tu conexión e intenta de nuevo.', 0, 'NETWORK');
   }
+  // Sin red o tiempo agotado: transport.ts ya trae un mensaje para el usuario.
+  if (error.code === 'NETWORK' || error.code === 'TIMEOUT') return error;
   const message = messages[error.status];
   return message ? new ApiError(message, error.status) : error;
 }
@@ -117,7 +84,7 @@ export const authService = {
     // El encabezado X-Company-Code debe ir desde esta primera petición.
     await companyStorage.save(input.companyCode);
     try {
-      const data = await graphql<{ auth: { login: LoginResponse } }>(LOGIN, { input });
+      const data = await graphql<{ auth: { login: LoginResponse } }>(LOGIN, { input }, { auth: false });
       return normalizeSession(data.auth.login);
     } catch (error) {
       throw friendlyError(error, {
@@ -129,22 +96,24 @@ export const authService = {
   },
   /**
    * Cambia la contraseña temporal. El token actual sigue marcado con must_change_password,
-   * así que después se renueva la sesión con el refresh token para obtener uno limpio.
+   * así que después se renueva la sesión para obtener uno limpio (session.refresh la guarda).
    */
-  changePassword: async (input: ChangePasswordRequest, session: LoginResponse): Promise<LoginResponse> => {
-    if (mocksEnabled) return { ...session, mustChangePassword: false };
+  changePassword: async (input: ChangePasswordRequest, current: LoginResponse): Promise<LoginResponse> => {
+    if (mocksEnabled) return { ...current, mustChangePassword: false };
     try {
       await graphql(CHANGE_PASSWORD, { input });
-      const data = await graphql<{ auth: { refresh: LoginResponse } }>(REFRESH, {
-        refreshToken: session.refreshToken,
-      });
-      return normalizeSession(data.auth.refresh);
     } catch (error) {
-      throw friendlyError(error, {
-        401: 'Tu sesión venció. Vuelve a iniciar sesión.',
-        422: 'La contraseña actual no es correcta.',
-      });
+      throw friendlyError(error, { 422: 'La contraseña actual no es correcta.' });
     }
+    return session.refresh();
+  },
+  /**
+   * Valida la sesión guardada al abrir la app y trae el usuario actualizado (nombre, especialidad,
+   * estado). Con datos simulados no hay nada que renovar.
+   */
+  refreshSession: async (): Promise<LoginResponse | null> => {
+    if (mocksEnabled) return null;
+    return session.refresh();
   },
   logout: async (): Promise<void> => {
     if (mocksEnabled) return mockApi.auth.logout();
@@ -195,16 +164,66 @@ const TASK_BY_ID = gql`
   ${TASK_FIELDS}
 `;
 
+/** La API manda el estado como texto (`PENDING`); la app lo usa como número (TaskStatus.Pending = 0). */
+const TASK_STATUS_BY_NAME: Record<string, TaskStatus> = {
+  PENDING: TaskStatus.Pending,
+  IN_PROGRESS: TaskStatus.InProgress,
+  COMPLETED: TaskStatus.Completed,
+  CANCELLED: TaskStatus.Cancelled,
+};
+
+function normalizeTask(task: Task): Task {
+  const status = task.status as TaskStatus | string;
+  return {
+    ...task,
+    status: typeof status === 'string' ? (TASK_STATUS_BY_NAME[status] ?? Number(status)) : status,
+  };
+}
+
 export const taskService = {
   mine: async (): Promise<Task[]> => {
     if (mocksEnabled) return mockApi.tasks.mine();
-    return (await graphql<{ tasks: { mine: Task[] } }>(MY_TASKS)).tasks.mine;
+    return (await graphql<{ tasks: { mine: Task[] } }>(MY_TASKS)).tasks.mine.map(normalizeTask);
   },
   get: async (id: string): Promise<Task> => {
     if (mocksEnabled) return mockApi.tasks.get(id);
-    return (await graphql<{ tasks: { byId: Task } }>(TASK_BY_ID, { id })).tasks.byId;
+    return normalizeTask((await graphql<{ tasks: { byId: Task } }>(TASK_BY_ID, { id })).tasks.byId);
   },
 };
+
+/**
+ * La API manda y recibe los enums de GraphQL por nombre (`CHECK_IN`, `PENDING`…); la app
+ * los usa como número. `fromName` convierte las respuestas y `toName` los inputs.
+ */
+function fromName<T extends number>(names: readonly string[], value: unknown): T {
+  if (typeof value === 'number') return value as T;
+  const index = names.indexOf(String(value));
+  return (index >= 0 ? index : Number(value)) as T;
+}
+function fromOptionalName<T extends number>(names: readonly string[], value: unknown): T | undefined {
+  return value === null || value === undefined ? undefined : fromName<T>(names, value);
+}
+
+const ATTENDANCE_TYPE_NAMES = ['CHECK_IN', 'CHECK_OUT'] as const;
+const GEOFENCE_NAMES = ['INSIDE', 'OUTSIDE', 'UNKNOWN'] as const;
+const SYNC_NAMES = ['ONLINE', 'SYNCED_FROM_OFFLINE'] as const;
+const REVIEW_NAMES = ['PENDING', 'APPROVED', 'REJECTED'] as const;
+const VERIFICATION_NAMES = ['APP_EVIDENCE', 'IN_PERSON', 'OTHER'] as const;
+
+function normalizeEvidence(evidence: Evidence): Evidence {
+  return { ...evidence, reviewStatus: fromName<ReviewStatus>(REVIEW_NAMES, evidence.reviewStatus) };
+}
+
+function normalizeAttendance(attendance: Attendance): Attendance {
+  return {
+    ...attendance,
+    type: fromName<AttendanceType>(ATTENDANCE_TYPE_NAMES, attendance.type),
+    geofenceStatus: fromName<GeofenceStatus>(GEOFENCE_NAMES, attendance.geofenceStatus),
+    syncStatus: fromName<SyncStatus>(SYNC_NAMES, attendance.syncStatus),
+    reviewStatus: fromOptionalName<ReviewStatus>(REVIEW_NAMES, attendance.reviewStatus),
+    verificationMethod: fromOptionalName<VerificationMethod>(VERIFICATION_NAMES, attendance.verificationMethod),
+  };
+}
 
 const EVIDENCES_BY_TASK = gql`
   query EvidencesByTask($taskId: ID!) {
@@ -231,7 +250,9 @@ const REGISTER_EVIDENCE = gql`
 export const evidenceService = {
   byTask: async (taskId: string): Promise<Evidence[]> => {
     if (mocksEnabled) return mockApi.evidences.byTask(taskId);
-    return (await graphql<{ evidences: { byTask: Evidence[] } }>(EVIDENCES_BY_TASK, { taskId })).evidences.byTask;
+    return (await graphql<{ evidences: { byTask: Evidence[] } }>(EVIDENCES_BY_TASK, { taskId })).evidences.byTask.map(
+      normalizeEvidence,
+    );
   },
   /** Sube la foto a Cloudinary y registra la evidencia con su public_id. */
   upload: async (request: UploadEvidenceRequest): Promise<Evidence> => {
@@ -241,7 +262,7 @@ export const evidenceService = {
     const data = await graphql<{ evidences: { register: Evidence } }>(REGISTER_EVIDENCE, {
       input: { ...fields, fileKey },
     });
-    return data.evidences.register;
+    return normalizeEvidence(data.evidences.register);
   },
 };
 
@@ -270,7 +291,9 @@ const REGISTER_ATTENDANCE = gql`
 export const attendanceService = {
   mine: async (): Promise<Attendance[]> => {
     if (mocksEnabled) return mockApi.attendances.mine();
-    return (await graphql<{ attendances: { mine: Attendance[] } }>(MY_ATTENDANCES)).attendances.mine;
+    return (await graphql<{ attendances: { mine: Attendance[] } }>(MY_ATTENDANCES)).attendances.mine.map(
+      normalizeAttendance,
+    );
   },
   /** Sube la foto a Cloudinary y registra la asistencia con su public_id. */
   checkIn: async (request: CheckInRequest): Promise<Attendance> => {
@@ -278,9 +301,10 @@ export const attendanceService = {
     const photoKey = await uploadImage('ATTENDANCE', request.clientId, request.photoUri);
     const { photoUri: _photoUri, ...fields } = request;
     const data = await graphql<{ attendances: { register: Attendance } }>(REGISTER_ATTENDANCE, {
-      input: { ...fields, photoKey },
+      // La API espera el enum por nombre (CHECK_IN / CHECK_OUT), no el número.
+      input: { ...fields, type: ATTENDANCE_TYPE_NAMES[fields.type], photoKey },
     });
-    return data.attendances.register;
+    return normalizeAttendance(data.attendances.register);
   },
 };
 

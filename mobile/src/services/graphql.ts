@@ -1,73 +1,57 @@
-import { env } from '@/config/env';
 import { ApiError } from './apiError';
 import { companyStorage } from './companyStorage';
-import { tokenStorage } from './tokenStorage';
+import { SESSION_EXPIRED_MESSAGE, isSessionRejected, session } from './session';
+import { postGraphql } from './transport';
 
-const TIMEOUT_MS = 15_000;
+export { gql } from './gql';
 
-/**
- * Marca un documento GraphQL. No transforma nada: sirve para que Prettier y el editor
- * lo reconozcan, y permite insertar fragmentos con `${...}`.
- */
-export const gql = (strings: TemplateStringsArray, ...fragments: string[]) =>
-  strings.reduce((text, part, index) => text + part + (fragments[index] ?? ''), '');
+/** Códigos con los que la API responde cuando el token ya no sirve. */
+const AUTH_ERROR_CODES = new Set(['UNAUTHENTICATED', 'ACCESS_DENIED']);
 
-interface GraphQLErrorItem {
-  message: string;
-  extensions?: { code?: string };
+interface GraphqlOptions {
+  /** false en las operaciones que no llevan token (login). */
+  auth?: boolean;
 }
 
 /**
- * Códigos de error que la API pone en `errors[].extensions.code` (ver docs/api-graphql.md).
- * Se traducen a un estatus HTTP para que isRetryable() decida igual que antes.
+ * Ejecuta una query o mutation contra `<API>/graphql` con la empresa (`X-Company-Code`) y el token.
+ * Renueva el token antes de que venza y, si la API lo rechaza, lo renueva una vez y repite la petición.
+ * Toma como referencia web/src/services/graphql.ts.
  */
-const STATUS_BY_CODE: Record<string, number> = {
-  UNAUTHENTICATED: 401,
-  FORBIDDEN: 403,
-  NOT_FOUND: 404,
-  CONFLICT: 409,
-  BAD_USER_INPUT: 422,
-  GRAPHQL_PARSE_FAILED: 400,
-  GRAPHQL_VALIDATION_FAILED: 400,
-};
-
-/** Ejecuta una query o mutation contra `<API>/graphql`. */
-export async function graphql<TData>(document: string, variables?: object): Promise<TData> {
-  const headers: Record<string, string> = { 'Content-Type': 'application/json', Accept: 'application/json' };
-  const token = tokenStorage.getAccessToken();
-  if (token) headers.Authorization = `Bearer ${token}`;
+export async function graphql<TData>(
+  document: string,
+  variables?: object,
+  options: GraphqlOptions = {},
+): Promise<TData> {
   const companyCode = companyStorage.get();
-  if (companyCode) headers['X-Company-Code'] = companyCode;
+  if (options.auth === false) return postGraphql<TData>(document, variables, { companyCode });
 
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), TIMEOUT_MS);
+  const accessToken = await renewing(() => session.validAccessToken());
 
   try {
-    const response = await fetch(`${env.apiUrl}/graphql`, {
-      method: 'POST',
-      headers,
-      body: JSON.stringify({ query: document, variables }),
-      signal: controller.signal,
-    });
+    return await postGraphql<TData>(document, variables, { companyCode, accessToken });
+  } catch (error) {
+    const authFailed = error instanceof ApiError && error.code !== undefined && AUTH_ERROR_CODES.has(error.code);
+    if (!authFailed || !accessToken) throw error;
 
-    let body: { data?: TData | null; errors?: GraphQLErrorItem[] } | undefined;
-    try {
-      body = (await response.json()) as typeof body;
-    } catch {
-      // Respuesta sin JSON (por ejemplo, un error del proxy).
-    }
+    // El token pudo vencer o ser revocado: se renueva una vez y se repite la petición.
+    const renewed = (await renewing(() => session.refresh())).accessToken;
+    // Si con el token nuevo vuelve a fallar, es falta de permiso real y el error llega a la pantalla.
+    return postGraphql<TData>(document, variables, { companyCode, accessToken: renewed });
+  }
+}
 
-    const error = body?.errors?.[0];
-    if (error) {
-      const code = error.extensions?.code ?? '';
-      // Un código desconocido se trata como falla del servidor (se puede reintentar).
-      throw new ApiError(error.message, STATUS_BY_CODE[code] ?? (response.ok ? 500 : response.status));
-    }
-    if (!response.ok) throw new ApiError(`Error ${response.status}`, response.status);
-    if (!body?.data) throw new ApiError('La API no devolvió datos.', 500);
-    // TODO: renovar el access token con el refresh token ante UNAUTHENTICATED.
-    return body.data;
-  } finally {
-    clearTimeout(timeout);
+/**
+ * Ejecuta una renovación. Si la API rechaza la sesión, la cierra en el teléfono y lanza
+ * «Tu sesión expiró…». Sin red o con el servidor caído, deja pasar el error y conserva la sesión,
+ * para que la cola sin conexión reintente más tarde.
+ */
+async function renewing<T>(renew: () => Promise<T>): Promise<T> {
+  try {
+    return await renew();
+  } catch (error) {
+    if (!isSessionRejected(error)) throw error;
+    await session.expire();
+    throw new ApiError(SESSION_EXPIRED_MESSAGE, 401, 'UNAUTHENTICATED');
   }
 }

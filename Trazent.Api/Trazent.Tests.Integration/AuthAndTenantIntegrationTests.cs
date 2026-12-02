@@ -46,7 +46,7 @@ public class AuthAndTenantIntegrationTests : IClassFixture<TrazentApiFactory>
             }
         });
 
-        Assert.Equal("UNAUTHENTICATED", GraphQLClient.FirstErrorCode(body));
+        Assert.True(GraphQLClient.FirstErrorCode(body) == "UNAUTHENTICATED", body.GetRawText());
     }
 
     [Fact]
@@ -63,7 +63,7 @@ public class AuthAndTenantIntegrationTests : IClassFixture<TrazentApiFactory>
             }
         });
 
-        Assert.Null(GraphQLClient.FirstErrorCode(loginBody));
+        Assert.True(GraphQLClient.FirstErrorCode(loginBody) is null, loginBody.GetRawText());
         var session = loginBody.GetProperty("data").GetProperty("auth").GetProperty("login");
         var accessToken = session.GetProperty("accessToken").GetString();
         Assert.False(string.IsNullOrWhiteSpace(accessToken));

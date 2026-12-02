@@ -86,7 +86,7 @@ builder.Services.AddOpenApi();
 
 // Add GraphQL
 builder.Services
-    .AddGraphQL();
+    .AddGraphQL(option => option.AddAssembly(typeof(Program).Assembly));
 
 var app = builder.Build();
 

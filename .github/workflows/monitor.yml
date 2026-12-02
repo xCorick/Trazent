@@ -15,6 +15,7 @@ permissions:
 
 jobs:
   check:
+    if: vars.API_URL != ''
     runs-on: ubuntu-latest
     steps:
       - name: Revisar API y panel web

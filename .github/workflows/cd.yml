@@ -34,8 +34,9 @@ jobs:
   changes:
     # Solo después de un push a main con CI en verde (no por PRs), o manualmente.
     if: >
+      vars.CD_ENABLED == 'true' && (
       github.event_name == 'workflow_dispatch' ||
-      (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
+      (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push'))
     runs-on: ubuntu-latest
     outputs:
       sha: ${{ steps.sha.outputs.sha }}

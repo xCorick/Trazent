@@ -22,4 +22,8 @@
     <ProjectReference Include="..\Trazent.Infraestructure\Trazent.Infraestructure.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <Using Include="Xunit" />
+  </ItemGroup>
+
 </Project>

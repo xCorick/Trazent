@@ -20,4 +20,8 @@
     <ProjectReference Include="..\Trazent.Api\Trazent.Api.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <Using Include="Xunit" />
+  </ItemGroup>
+
 </Project>

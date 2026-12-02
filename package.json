@@ -20,7 +20,8 @@
     "format:check": "prettier --check .",
     "postinstall": "husky",
     "test": "yarn workspace trazent-web test && yarn workspace trazent-mobile test",
-    "test:e2e": "yarn workspace trazent-web test:e2e"
+    "test:e2e": "yarn workspace trazent-web test:e2e",
+    "test:e2e:visual": "yarn workspace trazent-web test:e2e:visual"
   },
   "devDependencies": {
     "husky": "^9.1.6",

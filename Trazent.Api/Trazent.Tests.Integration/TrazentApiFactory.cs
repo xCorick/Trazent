@@ -26,6 +26,10 @@ public sealed class TrazentApiFactory : WebApplicationFactory<Program>
 
     public TrazentApiFactory()
     {
+
+// Igual que Program.cs: debe activarse ANTES de usar Npgsql (lo lee una sola vez).
+        AppContext.SetSwitch("Npgsql.EnableStoredProcedureCompatMode", true);
+
         // Program.cs lee esta configuración antes de Build(); por eso se pasa como variables de entorno.
         Environment.SetEnvironmentVariable("Auth__SigningKey", "clave-de-pruebas-de-integracion-con-mas-de-32-bytes");
         Environment.SetEnvironmentVariable($"Tenants__{CompanyCode}__ConnectionString", ConnectionString);

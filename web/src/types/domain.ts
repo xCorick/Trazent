@@ -112,7 +112,12 @@ export interface Task {
   dueAt?: string;
   status: TaskStatus;
   createdAt: string;
+  /** Fecha en que se marcó como completada; vacía si no lo está. */
+  completedAt?: string;
   evidenceCount: number;
+  pendingEvidences: number;
+  approvedEvidences: number;
+  rejectedEvidences: number;
 }
 
 export interface Evidence {

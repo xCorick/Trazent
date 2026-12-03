@@ -1026,3 +1026,22 @@ button {
 .tz-uppercase textarea::placeholder {
   text-transform: none;
 }
+
+.tz-cell-evidences {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  line-height: 1.3;
+}
+.tz-cell-evidences .tz-muted {
+  font-size: 12px;
+}
+
+.tz-menu-item-note {
+  display: inline-flex;
+  flex-direction: column;
+  line-height: 1.35;
+}
+.tz-menu-item-note small {
+  font-size: 12px;
+}

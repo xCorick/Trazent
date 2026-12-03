@@ -1,8 +1,9 @@
 import { PlusOutlined } from '@ant-design/icons';
 import { App, Button, Card, Segmented } from 'antd';
 import { useMemo, useState } from 'react';
-import { TaskFormModal, TaskTable } from '@/components';
+import { QueuedTasksList, TaskFormModal, TaskTable } from '@/components';
 import { useContractors, useSites } from '@/features/catalogs';
+import { useOfflineSync } from '@/features/offline';
 import { useCreateTask, useTasks } from '@/features/tasks';
 import { PageHeader } from '@/molecules';
 import { errorMessage } from '@/services/apiError';
@@ -34,6 +35,7 @@ export function TasksView() {
   const sites = useSites();
   const contractors = useContractors();
   const createTask = useCreateTask();
+  const { sync } = useOfflineSync();
 
   const visibleTasks = useMemo(() => {
     const all = tasks.data ?? [];
@@ -42,8 +44,16 @@ export function TasksView() {
 
   const handleCreate = async (request: CreateTaskRequest) => {
     try {
-      const task = await createTask.mutateAsync(request);
-      message.success(`Tarea asignada a ${task.assignedToName}.`);
+      const summary = {
+        assignedToName: contractors.data?.find((c) => c.id === request.assignedToId)?.fullName,
+        siteName: sites.data?.find((s) => s.id === request.siteId)?.name,
+      };
+      const result = await createTask.mutateAsync({ request, summary });
+      if (result.queued) {
+        message.warning('Sin conexión: la tarea se guardó en este equipo y se enviará al recuperar la conexión.');
+      } else {
+        message.success(`Tarea asignada a ${result.task.assignedToName}.`);
+      }
       setModalOpen(false);
       return true;
     } catch (err) {
@@ -63,6 +73,8 @@ export function TasksView() {
           </Button>
         }
       />
+
+      <QueuedTasksList onSync={() => void sync()} />
 
       <Card className="tz-card">
         <div className="tz-toolbar">

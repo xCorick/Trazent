@@ -1,10 +1,13 @@
 export class ApiError extends Error {
   readonly status: number;
+  /** `errors[].extensions.code` de la API (o NETWORK / TIMEOUT), si vino uno. */
+  readonly code?: string;
 
-  constructor(message: string, status: number) {
+  constructor(message: string, status: number, code?: string) {
     super(message);
     this.name = 'ApiError';
     this.status = status;
+    this.code = code;
   }
 }
 
@@ -14,7 +17,10 @@ export class ApiError extends Error {
  */
 export function isRetryable(error: unknown): boolean {
   if (!(error instanceof ApiError)) return true; // fetch lanza TypeError cuando no hay red.
-  return error.status === 401 || error.status === 408 || error.status === 429 || error.status >= 500;
+  // status 0 = sin red (transport.ts lo marca con el código NETWORK).
+  return (
+    error.status === 0 || error.status === 401 || error.status === 408 || error.status === 429 || error.status >= 500
+  );
 }
 
 /** Mensaje legible para mostrar al usuario. */

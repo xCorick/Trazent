@@ -1,4 +1,4 @@
-import type { AttendanceType, DevicePlatform, User } from './domain';
+import type { AttendanceType, User } from './domain';
 
 /**
  * Datos que la app maneja para cada operación de la API (contrato en docs/api-graphql.md).
@@ -9,12 +9,21 @@ import type { AttendanceType, DevicePlatform, User } from './domain';
 export interface LoginRequest {
   email: string;
   password: string;
+  /** Código de la empresa del contratista; la API lo usa para elegir su base de datos. */
+  companyCode: string;
 }
 
 export interface LoginResponse {
   accessToken: string;
   refreshToken: string;
+  /** true si el usuario entró con una contraseña temporal y debe cambiarla antes de seguir. */
+  mustChangePassword?: boolean;
   user: User;
+}
+
+export interface ChangePasswordRequest {
+  current: string;
+  new: string;
 }
 
 export interface CheckInRequest {
@@ -42,8 +51,14 @@ export interface UploadEvidenceRequest {
   capturedAtDevice: string;
 }
 
+/**
+ * Plataforma del teléfono como la espera la API: el enum `PlatformTypeEnum` de GraphQL viaja por
+ * nombre (docs/api-graphql.md), no como número.
+ */
+export type DevicePlatformName = 'ANDROID' | 'IOS';
+
 export interface RegisterDeviceTokenRequest {
   /** Token de Expo Push Service (ExponentPushToken[...]). */
   token: string;
-  platform: DevicePlatform;
+  platform: DevicePlatformName;
 }

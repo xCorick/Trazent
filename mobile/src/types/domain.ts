@@ -113,7 +113,12 @@ export interface Attendance {
   geofenceStatus: GeofenceStatus;
   syncStatus: SyncStatus;
   requiresReview: boolean;
-  review?: AttendanceReview;
+  /** Revisión del supervisor en campos planos, como los manda la API (D-20). */
+  reviewStatus?: ReviewStatus;
+  verificationMethod?: VerificationMethod;
+  reviewerName?: string;
+  reviewerComment?: string;
+  reviewedAt?: string;
 }
 
 export interface Task {

@@ -5,6 +5,7 @@ import type {
   Attendance,
   AttendanceReportQuery,
   ChangePasswordRequest,
+  ChangeTaskStatusRequest,
   CreateTaskRequest,
   CreateUserRequest,
   CreateUserResponse,
@@ -13,6 +14,7 @@ import type {
   EvidenceQuery,
   LoginRequest,
   LoginResponse,
+  ReviewAttendanceRequest,
   ReviewEvidenceRequest,
   SaveSiteRequest,
   Site,
@@ -23,7 +25,7 @@ import type {
   User,
 } from '@/types';
 import { MOCK_COMPANY_CODE, attendances, evidences, sites, tasks, users } from './db';
-import type { MockUser } from './db';
+import type { MockTask, MockUser } from './db';
 
 /**
  * API simulada: misma forma que los servicios reales, con una pequeña espera
@@ -88,10 +90,22 @@ function assertSite({ latitude, longitude, radiusMeters }: Partial<SaveSiteReque
 
 const temporaryPassword = () => `Tz-${Math.random().toString(36).slice(2, 8)}`;
 
-function findTask(id: string): Task {
+function findTask(id: string): MockTask {
   const task = tasks.find((t) => t.id === id);
   if (!task) throw new ApiError('La tarea no existe.', 404);
   return task;
+}
+
+/** Agrega los conteos de evidencias por estado, como los calcula la API. */
+function withCounts(task: MockTask): Task {
+  const own = evidences.filter((e) => e.taskId === task.id);
+  const count = (status: ReviewStatus) => own.filter((e) => e.reviewStatus === status).length;
+  return clone({
+    ...task,
+    pendingEvidences: count(ReviewStatus.Pending),
+    approvedEvidences: count(ReviewStatus.Approved),
+    rejectedEvidences: count(ReviewStatus.Rejected),
+  });
 }
 
 export const mockApi = {
@@ -148,16 +162,15 @@ export const mockApi = {
   tasks: {
     async list(query: TaskQuery = {}): Promise<Task[]> {
       await delay();
-      return clone(
-        tasks
-          .filter((t) => query.status === undefined || t.status === query.status)
-          .filter((t) => !query.assignedToId || t.assignedToId === query.assignedToId)
-          .sort((a, b) => dayjs(b.createdAt).valueOf() - dayjs(a.createdAt).valueOf()),
-      );
+      return tasks
+        .filter((t) => query.status === undefined || t.status === query.status)
+        .filter((t) => !query.assignedToId || t.assignedToId === query.assignedToId)
+        .sort((a, b) => dayjs(b.createdAt).valueOf() - dayjs(a.createdAt).valueOf())
+        .map(withCounts);
     },
     async get(id: string): Promise<Task> {
       await delay();
-      return clone(findTask(id));
+      return withCounts(findTask(id));
     },
     async create(request: CreateTaskRequest): Promise<Task> {
       await delay(500);
@@ -165,7 +178,7 @@ export const mockApi = {
       const site = sites.find((s) => s.id === request.siteId);
       const assignee = users.find((u) => u.id === request.assignedToId);
       if (!site || !assignee) throw new ApiError('Sitio o contratista no válido.', 400);
-      const task: Task = {
+      const task: MockTask = {
         id: `t-${Date.now()}`,
         siteId: site.id,
         siteName: site.name,
@@ -180,7 +193,14 @@ export const mockApi = {
         evidenceCount: 0,
       };
       tasks.unshift(task);
-      return clone(task);
+      return withCounts(task);
+    },
+    async changeStatus({ taskId, status }: ChangeTaskStatusRequest): Promise<Task> {
+      await delay(400);
+      const task = findTask(taskId);
+      task.status = status;
+      task.completedAt = status === TaskStatus.Completed ? new Date().toISOString() : undefined;
+      return withCounts(task);
     },
   },
 
@@ -211,6 +231,19 @@ export const mockApi = {
   },
 
   attendances: {
+    async review({ attendanceId, accept, verificationMethod, comment }: ReviewAttendanceRequest): Promise<Attendance> {
+      await delay(500);
+      const reviewer = currentUser();
+      const attendance = attendances.find((a) => a.id === attendanceId);
+      if (!attendance) throw new ApiError('La asistencia no existe.', 404);
+      if (!accept && !comment?.trim()) throw new ApiError('Un rechazo debe incluir el motivo.', 400);
+      attendance.reviewStatus = accept ? ReviewStatus.Approved : ReviewStatus.Rejected;
+      attendance.verificationMethod = verificationMethod;
+      attendance.reviewerName = reviewer.fullName;
+      attendance.reviewerComment = comment?.trim() || undefined;
+      attendance.reviewedAt = new Date().toISOString();
+      return clone(attendance);
+    },
     async today(): Promise<Attendance[]> {
       await delay();
       return clone(

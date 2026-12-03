@@ -7,9 +7,12 @@ import { SessionProvider, useSession } from '@/features/auth';
 
 void SplashScreen.preventAutoHideAsync();
 
-/** Sin sesión solo existe el login; con sesión, las pantallas de la app. */
+/**
+ * Sin sesión solo existe el login. Con contraseña temporal, solo la pantalla para cambiarla
+ * (la API rechaza todo lo demás con FORBIDDEN). Con sesión normal, las pantallas de la app.
+ */
 function RootNavigator() {
-  const { user, restoring } = useSession();
+  const { user, restoring, mustChangePassword } = useSession();
 
   useEffect(() => {
     if (!restoring) void SplashScreen.hideAsync();
@@ -19,8 +22,11 @@ function RootNavigator() {
 
   return (
     <Stack screenOptions={{ headerShown: false }}>
-      <Stack.Protected guard={user !== null}>
+      <Stack.Protected guard={user !== null && !mustChangePassword}>
         <Stack.Screen name="(app)" />
+      </Stack.Protected>
+      <Stack.Protected guard={user !== null && mustChangePassword}>
+        <Stack.Screen name="cambiar-contrasena" />
       </Stack.Protected>
       <Stack.Protected guard={user === null}>
         <Stack.Screen name="login" />

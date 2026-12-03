@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
-import type { CreateTaskRequest, TaskQuery } from '@/types';
+import type { ChangeTaskStatusRequest, CreateTaskRequest, TaskQuery } from '@/types';
 import { queryKeys } from '@/services/queryKeys';
 import { taskService } from './api';
 
@@ -18,6 +18,18 @@ export function useCreateTask() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (request: CreateTaskRequest) => taskService.create(request),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['tasks'] });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.dashboard });
+    },
+  });
+}
+
+/** Completar, cancelar o reabrir una tarea. Refresca las listas y los indicadores del inicio. */
+export function useChangeTaskStatus() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (request: ChangeTaskStatusRequest) => taskService.changeStatus(request),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['tasks'] });
       void queryClient.invalidateQueries({ queryKey: queryKeys.dashboard });

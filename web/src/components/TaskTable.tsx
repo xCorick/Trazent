@@ -4,6 +4,7 @@ import { TaskStatusTag, UserAvatar } from '@/atoms';
 import { EmptyState, TaskCard } from '@/molecules';
 import type { Task } from '@/types';
 import { formatDue } from '@/utils/format';
+import { TaskStatusActions } from './TaskStatusActions';
 
 interface TaskTableProps {
   tasks: Task[];
@@ -34,8 +35,24 @@ const columns: TableColumnsType<Task> = [
   },
   { title: 'Sitio', dataIndex: 'siteName', width: 150 },
   { title: 'Fecha límite', dataIndex: 'dueAt', width: 190, render: (dueAt?: string) => formatDue(dueAt) },
-  { title: 'Evidencias', dataIndex: 'evidenceCount', width: 110, align: 'center' },
+  {
+    title: 'Evidencias',
+    dataIndex: 'evidenceCount',
+    width: 120,
+    align: 'center',
+    render: (_, task) => (
+      <span className="tz-cell-evidences">
+        {task.evidenceCount}
+        {task.evidenceCount > 0 && (
+          <span className="tz-muted">
+            {task.approvedEvidences} aprobada{task.approvedEvidences === 1 ? '' : 's'}
+          </span>
+        )}
+      </span>
+    ),
+  },
   { title: 'Estado', dataIndex: 'status', width: 140, render: (_, task) => <TaskStatusTag status={task.status} /> },
+  { key: 'actions', width: 56, align: 'center', render: (_, task) => <TaskStatusActions task={task} /> },
 ];
 
 /** Tabla en pantallas medianas y tarjetas en teléfonos. */
@@ -47,7 +64,7 @@ export function TaskTable({ tasks, loading }: TaskTableProps) {
     return (
       <div className="tz-stack">
         {tasks.map((task) => (
-          <TaskCard key={task.id} task={task} showAssignee />
+          <TaskCard key={task.id} task={task} showAssignee actions={<TaskStatusActions task={task} />} />
         ))}
       </div>
     );

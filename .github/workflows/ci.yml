@@ -87,8 +87,50 @@ jobs:
           HUSKY: 0
       - name: ESLint
         run: yarn workspace trazent-web lint
+      - name: Pruebas unitarias (Vitest)
+        run: yarn workspace trazent-web test
       - name: Tipos y build
         run: yarn workspace trazent-web build
+      - name: Publicar resultados de pruebas unitarias
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: web-unit-results
+          path: web/test-results/
+          if-no-files-found: ignore
+
+  # Pruebas de SISTEMA: el panel compilado se abre en Chromium (escritorio y móvil) con Playwright.
+  e2e-web:
+    needs: changes
+    if: needs.changes.outputs.web == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Activar Yarn 4 (Corepack)
+        run: |
+          npm install -g corepack
+          corepack enable
+      - name: Instalar dependencias (sin modificar yarn.lock)
+        run: yarn install --immutable
+        env:
+          HUSKY: 0
+      - name: Instalar navegador de Playwright
+        run: yarn workspace trazent-web exec playwright install --with-deps chromium
+      - name: Pruebas de sistema (Playwright)
+        run: yarn workspace trazent-web test:e2e
+      - name: Publicar reporte de Playwright
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: |
+            web/playwright-report/
+            web/test-results/
+          retention-days: 30
 
   mobile:
     needs: changes
@@ -111,6 +153,8 @@ jobs:
         run: yarn workspace trazent-mobile lint
       - name: Tipos
         run: yarn workspace trazent-mobile typecheck
+      - name: Pruebas unitarias (Vitest)
+        run: yarn workspace trazent-mobile test
       # El build nativo (APK) lo hace EAS Build; no se compila aquí.
 
   api:
@@ -129,7 +173,67 @@ jobs:
         run: dotnet restore Trazent.Api.slnx
       - name: Compilar
         run: dotnet build Trazent.Api.slnx --configuration Release --no-restore
-      # Cuando haya pruebas: dotnet test Trazent.Api.slnx --configuration Release --no-build
+      - name: Pruebas unitarias (xUnit)
+        run: >
+          dotnet test Trazent.Tests.Unit/Trazent.Tests.Unit.csproj
+          --configuration Release --no-build
+          --logger "trx;LogFileName=unit.trx"
+          --collect:"XPlat Code Coverage"
+          --results-directory TestResults
+      - name: Publicar resultados
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: api-unit-results
+          path: Trazent.Api/TestResults/
+
+  # Pruebas de INTEGRACIÓN: API real (WebApplicationFactory) + PostgreSQL real con las migraciones de db/.
+  api-integration:
+    needs: changes
+    if: needs.changes.outputs.api == 'true' || needs.changes.outputs.db == 'true'
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: trazent_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      PGHOST: localhost
+      PGPORT: 5432
+      PGUSER: postgres
+      PGPASSWORD: postgres
+      PGDATABASE: trazent_ci
+      TEST_DB_CONNECTION: Host=localhost;Port=5432;Username=postgres;Password=postgres;Database=trazent_ci
+    steps:
+      - uses: actions/checkout@v4
+      - name: Crear el esquema (migraciones y funciones)
+        working-directory: db
+        run: bash scripts/apply-pending.sh
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Pruebas de integración (xUnit + WebApplicationFactory)
+        working-directory: Trazent.Api
+        run: >
+          dotnet test Trazent.Tests.Integration/Trazent.Tests.Integration.csproj
+          --configuration Release
+          --logger "trx;LogFileName=integration.trx"
+          --results-directory TestResults
+      - name: Publicar resultados
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: api-integration-results
+          path: Trazent.Api/TestResults/
 
   db:
     needs: changes
@@ -170,7 +274,7 @@ jobs:
   # Job final: siempre corre y falla si algún job anterior falló.
   # Los jobs saltados (carpeta sin cambios) no cuentan como fallo.
   ci:
-    needs: [changes, format, web, mobile, api, db]
+    needs: [changes, format, web, e2e-web, mobile, api, api-integration, db]
     if: always()
     runs-on: ubuntu-latest
     steps:

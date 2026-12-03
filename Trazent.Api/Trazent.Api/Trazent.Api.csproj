@@ -14,6 +14,16 @@
     <PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="10.0.11" />
   </ItemGroup>
 
+  <!-- Monitoreo (OpenTelemetry). "1.*" toma la versión estable 1.x más reciente al restaurar;
+       para fijarla ejecuta: dotnet add package <nombre> (escribe la versión exacta). -->
+  <ItemGroup>
+    <PackageReference Include="OpenTelemetry.Extensions.Hosting" Version="1.*" />
+    <PackageReference Include="OpenTelemetry.Exporter.OpenTelemetryProtocol" Version="1.*" />
+    <PackageReference Include="OpenTelemetry.Instrumentation.AspNetCore" Version="1.*" />
+    <PackageReference Include="OpenTelemetry.Instrumentation.Http" Version="1.*" />
+    <PackageReference Include="OpenTelemetry.Instrumentation.Runtime" Version="1.*" />
+  </ItemGroup>
+
   <ItemGroup>
     <ProjectReference Include="..\Trazent.Infraestructure\Trazent.Infraestructure.csproj" />
     <ProjectReference Include="..\Trazent.Core\Trazent.Core.csproj" />

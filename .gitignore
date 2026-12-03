@@ -46,3 +46,9 @@ _to_delete/
 
 # tsconfig que Expo crea por error al correr comandos desde la raíz (cada proyecto tiene el suyo)
 /tsconfig.json
+
+# Resultados de pruebas (Vitest, Playwright, dotnet test)
+test-results/
+playwright-report/
+coverage/
+TestResults/

@@ -1,6 +1,7 @@
 export { LoginForm } from './LoginForm';
 export { PanelLayout } from './PanelLayout';
 export { TaskFormModal } from './TaskFormModal';
+export { TaskStatusActions } from './TaskStatusActions';
 export { TaskTable } from './TaskTable';
 export { EvidenceReviewModal } from './EvidenceReviewModal';
 export { UserFormModal } from './UserFormModal';

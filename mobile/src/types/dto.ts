@@ -1,4 +1,4 @@
-import type { AttendanceType, DevicePlatform, User } from './domain';
+import type { AttendanceType, User } from './domain';
 
 /**
  * Datos que la app maneja para cada operación de la API (contrato en docs/api-graphql.md).
@@ -51,8 +51,14 @@ export interface UploadEvidenceRequest {
   capturedAtDevice: string;
 }
 
+/**
+ * Plataforma del teléfono como la espera la API: el enum `PlatformTypeEnum` de GraphQL viaja por
+ * nombre (docs/api-graphql.md), no como número.
+ */
+export type DevicePlatformName = 'ANDROID' | 'IOS';
+
 export interface RegisterDeviceTokenRequest {
   /** Token de Expo Push Service (ExponentPushToken[...]). */
   token: string;
-  platform: DevicePlatform;
+  platform: DevicePlatformName;
 }

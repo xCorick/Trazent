@@ -14,6 +14,7 @@ import type {
   EvidenceQuery,
   LoginRequest,
   LoginResponse,
+  ReviewAttendanceRequest,
   ReviewEvidenceRequest,
   SaveSiteRequest,
   Site,
@@ -230,6 +231,19 @@ export const mockApi = {
   },
 
   attendances: {
+    async review({ attendanceId, accept, verificationMethod, comment }: ReviewAttendanceRequest): Promise<Attendance> {
+      await delay(500);
+      const reviewer = currentUser();
+      const attendance = attendances.find((a) => a.id === attendanceId);
+      if (!attendance) throw new ApiError('La asistencia no existe.', 404);
+      if (!accept && !comment?.trim()) throw new ApiError('Un rechazo debe incluir el motivo.', 400);
+      attendance.reviewStatus = accept ? ReviewStatus.Approved : ReviewStatus.Rejected;
+      attendance.verificationMethod = verificationMethod;
+      attendance.reviewerName = reviewer.fullName;
+      attendance.reviewerComment = comment?.trim() || undefined;
+      attendance.reviewedAt = new Date().toISOString();
+      return clone(attendance);
+    },
     async today(): Promise<Attendance[]> {
       await delay();
       return clone(

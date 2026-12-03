@@ -10,7 +10,7 @@ import {
   PictureOutlined,
   TeamOutlined,
 } from '@ant-design/icons';
-import { Button, Drawer, Dropdown, Grid, Layout, Menu } from 'antd';
+import { Alert, App, Button, Drawer, Dropdown, Grid, Layout, Menu } from 'antd';
 import type { MenuProps } from 'antd';
 import { useMemo, useState } from 'react';
 import { Outlet, useLocation, useNavigate } from 'react-router-dom';
@@ -18,6 +18,7 @@ import { Logo, UserAvatar } from '@/atoms';
 import { env } from '@/config/env';
 import { useAuth } from '@/context/AuthContext';
 import { useCompany } from '@/context/CompanyContext';
+import { useOfflineSync, useOnlineStatus, useQueuedTasks } from '@/features/offline';
 import { paths } from '@/routes/paths';
 import { Role } from '@/types';
 import { roleLabel } from '@/utils/format';
@@ -49,6 +50,11 @@ export function PanelLayout() {
   const navigate = useNavigate();
   const { pathname } = useLocation();
   const { user, logout } = useAuth();
+  const { modal } = App.useApp();
+  const online = useOnlineStatus();
+  const queued = useQueuedTasks();
+  // Envía las tareas guardadas sin conexión al recuperarla, en cualquier pantalla del panel.
+  useOfflineSync();
   const { code } = useCompany();
   const menuItems = useMemo(() => menuFor(code, user?.role), [code, user?.role]);
 
@@ -74,7 +80,23 @@ export function PanelLayout() {
     ],
     onClick: ({ key }) => {
       if (key === 'password') navigate(paths.changePassword(code));
-      if (key === 'logout') void logout().then(() => navigate(paths.login(code), { replace: true }));
+      if (key !== 'logout') return;
+      const signOut = () => logout().then(() => navigate(paths.login(code), { replace: true }));
+      const pending = queued.filter((item) => !item.lastError).length;
+      if (pending === 0) {
+        void signOut();
+        return;
+      }
+      // Las tareas en cola se quedan en este equipo y se envían cuando la misma cuenta vuelva a entrar.
+      modal.confirm({
+        title: 'Tienes tareas sin enviar',
+        content: `${pending} tarea${pending === 1 ? '' : 's'} creada${pending === 1 ? '' : 's'} sin conexión todavía no llega${
+          pending === 1 ? '' : 'n'
+        } a la API. Se quedarán en este equipo y se enviarán cuando vuelvas a iniciar sesión con tu cuenta.`,
+        okText: 'Cerrar sesión',
+        cancelText: 'Volver',
+        onOk: signOut,
+      });
     },
   };
 
@@ -129,6 +151,16 @@ export function PanelLayout() {
           )}
         </Layout.Header>
         <Layout.Content className="tz-panel__content">
+          {!online && (
+            <Alert
+              type="warning"
+              showIcon
+              banner
+              className="tz-offline-banner"
+              message="Sin conexión"
+              description="Puedes seguir asignando tareas: se guardan en este equipo y se envían solas al volver la conexión. Revisar evidencias, asistencias y usuarios necesita conexión."
+            />
+          )}
           <Outlet />
         </Layout.Content>
       </Layout>

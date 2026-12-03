@@ -39,6 +39,17 @@ function storedState(): AuthState {
   return { user: stored.user, companyCode: stored.companyCode, mustChangePassword: stored.mustChangePassword };
 }
 
+/** Borra las copias de catálogos que se guardan para trabajar sin conexión (features/catalogs). */
+function clearCatalogSnapshots() {
+  try {
+    Object.keys(localStorage)
+      .filter((key) => key.startsWith('trazent.cache.'))
+      .forEach((key) => localStorage.removeItem(key));
+  } catch {
+    // Sin almacenamiento disponible no hay nada que borrar.
+  }
+}
+
 export function AuthProvider({ children }: { children: ReactNode }) {
   const queryClient = useQueryClient();
   const [state, setState] = useState<AuthState>(() => (mocksEnabled ? storedState() : signedOut));
@@ -48,6 +59,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const clearSession = useCallback(() => {
     tokenStorage.clear();
     queryClient.clear();
+    clearCatalogSnapshots();
     setState(signedOut);
   }, [queryClient]);
 

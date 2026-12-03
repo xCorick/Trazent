@@ -40,7 +40,11 @@ export const TASK_FIELDS = gql`
     dueAt
     status
     createdAt
+    completedAt
     evidenceCount
+    pendingEvidences
+    approvedEvidences
+    rejectedEvidences
   }
 `;
 

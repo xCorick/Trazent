@@ -1,1 +1,1 @@
-export { useCreateTask, useTask, useTasks } from './hooks';
+export { useChangeTaskStatus, useCreateTask, useTask, useTasks } from './hooks';

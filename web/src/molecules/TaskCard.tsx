@@ -1,4 +1,5 @@
 import { CalendarOutlined, EnvironmentOutlined, PictureOutlined, RightOutlined } from '@ant-design/icons';
+import type { ReactNode } from 'react';
 import { TaskStatusTag, UserAvatar } from '@/atoms';
 import type { Task } from '@/types';
 import { formatDue } from '@/utils/format';
@@ -7,13 +8,16 @@ interface TaskCardProps {
   task: Task;
   onClick?: () => void;
   showAssignee?: boolean;
+  /** Acciones a la derecha del estado (por ejemplo, completar o reabrir). */
+  actions?: ReactNode;
 }
 
-export function TaskCard({ task, onClick, showAssignee = false }: TaskCardProps) {
+export function TaskCard({ task, onClick, showAssignee = false, actions }: TaskCardProps) {
   const content = (
     <>
       <div className="tz-task-card__top">
         <TaskStatusTag status={task.status} />
+        {actions}
         {onClick && <RightOutlined className="tz-task-card__chevron" />}
       </div>
       <div className="tz-task-card__title">{task.title}</div>

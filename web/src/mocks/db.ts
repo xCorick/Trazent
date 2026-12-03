@@ -13,6 +13,9 @@ import type { Attendance, Evidence, Site, Task, User } from '@/types';
 import { offsetCoordinates } from '@/utils/geo';
 import { photoPlaceholder } from '@/utils/placeholder';
 
+/** Los conteos de evidencias por estado se calculan al consultar (ver mockApi). */
+export type MockTask = Omit<Task, 'pendingEvidences' | 'approvedEvidences' | 'rejectedEvidences'>;
+
 /**
  * Base de datos simulada en memoria. Se reinicia al recargar la página.
  * Solo la usa src/mocks/mockApi.ts; las vistas nunca la importan directamente.
@@ -210,7 +213,7 @@ export const attendances: Attendance[] = [
   },
 ];
 
-export const tasks: Task[] = [
+export const tasks: MockTask[] = [
   {
     id: 't-1',
     siteId: 's-1',

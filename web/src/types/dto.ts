@@ -27,6 +27,12 @@ export interface TaskQuery {
   assignedToId?: string;
 }
 
+/** Completar, cancelar o reabrir una tarea (solo administrador y supervisor). */
+export interface ChangeTaskStatusRequest {
+  taskId: string;
+  status: TaskStatus;
+}
+
 export interface CreateTaskRequest {
   siteId: string;
   assignedToId: string;

@@ -10,7 +10,18 @@ import { useOffline } from '@/offline';
 import { errorMessage } from '@/services/apiError';
 import { colors, spacing } from '@/theme/tokens';
 import { AttendanceType } from '@/types';
-import { AppButton, AppText, Banner, Card, Icon, PhotoField, Screen, SectionTitle, SegmentedControl } from '@/ui';
+import {
+  AppButton,
+  AppText,
+  Banner,
+  Card,
+  EmptyState,
+  Icon,
+  PhotoField,
+  Screen,
+  SectionTitle,
+  SegmentedControl,
+} from '@/ui';
 import { formatDistance, formatTime } from '@/utils/format';
 import { offsetCoordinates } from '@/utils/geo';
 import { newId } from '@/utils/id';
@@ -123,14 +134,34 @@ export default function AttendanceScreen() {
   }
 
   const ready = Boolean(site && photo && position);
+  // sites.active respondió con una lista vacía: el contratista no tiene sitios asignados.
+  const noSites = sites.data?.length === 0;
+  const submitLabel = online
+    ? `Registrar ${type === AttendanceType.CheckIn ? 'entrada' : 'salida'}`
+    : 'Guardar sin conexión';
+
+  if (noSites) {
+    return (
+      <Screen
+        footer={
+          <AppButton label={submitLabel} icon={online ? 'check' : 'cloudOff'} disabled onPress={() => undefined} />
+        }
+      >
+        <AppText variant="title">Registrar asistencia</AppText>
+        <EmptyState
+          icon="pin"
+          title="No tienes sitios asignados."
+          description="Pide a tu supervisor que te asigne a un sitio de trabajo."
+        />
+      </Screen>
+    );
+  }
 
   return (
     <Screen
       footer={
         <AppButton
-          label={
-            online ? `Registrar ${type === AttendanceType.CheckIn ? 'entrada' : 'salida'}` : 'Guardar sin conexión'
-          }
+          label={submitLabel}
           icon={online ? 'check' : 'cloudOff'}
           disabled={!ready}
           loading={checkIn.isPending}

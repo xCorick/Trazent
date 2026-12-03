@@ -4,6 +4,7 @@ import type { AttendanceReportQuery, EvidenceQuery, TaskQuery } from '@/types';
 export const queryKeys = {
   sites: ['sites', 'active'] as const,
   allSites: ['sites', 'all'] as const,
+  siteAssignments: (siteId: string) => ['sites', 'assignments', siteId] as const,
   users: ['users'] as const,
   contractors: ['contractors'] as const,
   tasks: (query: TaskQuery = {}) => ['tasks', 'list', query] as const,

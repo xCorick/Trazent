@@ -34,7 +34,10 @@ jobs:
           echo "|---|---|---|---|" >> "$GITHUB_STEP_SUMMARY"
           probe "API viva" "${{ vars.API_URL }}/health"
           probe "API + bases" "${{ vars.API_URL }}/health/ready"
-          probe "Panel web" "${{ vars.WEB_URL }}/"
+          # El panel web solo se revisa cuando ya está publicado (variable WEB_URL definida).
+          if [ -n "${{ vars.WEB_URL }}" ]; then
+            probe "Panel web" "${{ vars.WEB_URL }}/"
+          fi
           exit $status
 
       - name: Abrir issue de incidente

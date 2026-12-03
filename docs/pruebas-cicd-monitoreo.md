@@ -121,17 +121,23 @@ Como el proyecto todavía no está terminado, esto funciona igual mientras se si
 ### Configuración (una vez)
 
 1. **Render (API):** servicio → Settings → **Auto-Deploy: Off** (para que solo despliegue Actions) y copiar el
-   **Deploy Hook**. En _Health Check Path_ poner `/health`.
+   **Deploy Hook**. En _Health Check Path_ poner `/health`. En **Environment** agregar
+   `Cors__AllowedOrigins__0=<URL pública de Vercel>` (sin "/" final); sin esto el navegador bloquea las llamadas del
+   panel a la API.
 2. **Vercel (web):** en `web/`, `npx vercel link`; copiar `orgId` y `projectId` de `web/.vercel/project.json`. Crear
-   un token en vercel.com/account/tokens. `web/vercel.json` ya desactiva el despliegue automático de `main` por Git
-   (las vistas previas de PR siguen funcionando).
+   un token en vercel.com/account/tokens. En el proyecto → Settings → **Environment Variables** (Production):
+   `VITE_API_URL=https://trazent.onrender.com` y `VITE_USE_MOCKS=false`. En **Deployment Protection**, dejar pública
+   la URL de producción (si no, muestra «Login – Vercel» y las pruebas de sistema no pueden entrar).
+   `web/vercel.json` desactiva el despliegue automático de `main` por Git (las vistas previas de PR siguen).
 3. **Expo (móvil):** en `mobile/`, `npx eas-cli@latest init` (agrega `extra.eas.projectId` a `app.json`; commitearlo)
-   y crear un token en expo.dev → Access tokens.
+   y crear un token en expo.dev → Access tokens. El perfil `preview` de `eas.json` ya apunta a la API de producción.
 4. **GitHub → Settings → Secrets and variables → Actions:**
    - Secrets: `RENDER_DEPLOY_HOOK_URL`, `VERCEL_TOKEN`, `VERCEL_ORG_ID`, `VERCEL_PROJECT_ID`, `EXPO_TOKEN`.
-   - Variables: `API_URL`, `WEB_URL`, `SMOKE_COMPANY_CODE`.
+   - Variables: `API_URL`, `WEB_URL`, `SMOKE_COMPANY_CODE`, y al final `CD_ENABLED=true` (enciende `cd.yml`).
 5. **GitHub → Settings → Environments → production:** opcionalmente agregar _Required reviewers_ para aprobar cada
    despliegue (eso convierte el flujo en **entrega** continua en lugar de **despliegue** continuo).
+6. **Primera prueba:** Actions → **CD** → _Run workflow_ con `force_all` marcado (despliega API, web y APK aunque no
+   hayan cambiado y corre las pruebas de sistema contra producción).
 
 ## 6. Monitoreo (métricas, registros y trazas)
 
@@ -154,8 +160,14 @@ Pasos:
    búsqueda de logs con error y una traza de `auth.login` mostrando la consulta `get_user_for_login`.
 5. Opcional: crear una **alerta** en Grafana (p. ej. latencia p95 > 2 s o errores 5xx > 0 en 5 min).
 
+El tablero **«Trazent – Monitoreo de la API»** está versionado como código en
+[`docs/monitoreo/grafana-dashboard-trazent.json`](monitoreo/grafana-dashboard-trazent.json): no contiene datos, solo
+las consultas (PromQL, LogQL y TraceQL) que Grafana ejecuta cada 30 s. Para recrearlo: Grafana → Dashboards → New →
+**Import** → pegar el JSON.
+
 Además, `monitor.yml` hace **monitoreo sintético** cada 30 minutos (`/health`, `/health/ready` y el panel web), deja
-una tabla de tiempos en el resumen de la ejecución y abre un issue «Incidente» si algo falla.
+una tabla de tiempos en el resumen de la ejecución y abre un issue «Incidente» si algo falla. Se enciende con la
+variable de repositorio `API_URL`; el panel web solo se revisa cuando además existe `WEB_URL`.
 
 ## 7. Evidencias sugeridas para el documento
 

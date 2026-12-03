@@ -1102,3 +1102,57 @@ button {
   display: flex;
   gap: 6px;
 }
+
+/* Contratistas asignados a un sitio */
+.tz-assign__intro {
+  margin: 0 0 12px;
+}
+.tz-assign__alert {
+  margin-bottom: 12px;
+}
+.tz-assign__add {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+.tz-assign__select {
+  flex: 1;
+  min-width: 0;
+}
+.tz-assign__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.tz-assign__item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--tz-border);
+}
+.tz-assign__item:last-child {
+  border-bottom: none;
+}
+.tz-assign__text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+.tz-assign__name {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 600;
+}
+.tz-assign__text small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+@media (max-width: 575px) {
+  .tz-assign__add {
+    flex-direction: column;
+  }
+}

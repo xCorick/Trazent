@@ -1,6 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
-import type { CreateUserRequest, SaveSiteRequest, UpdateSiteRequest, UpdateUserRequest } from '@/types';
+import type {
+  CreateUserRequest,
+  SaveSiteRequest,
+  SiteAssignmentRequest,
+  UpdateSiteRequest,
+  UpdateUserRequest,
+} from '@/types';
 import { queryKeys } from '@/services/queryKeys';
 import { siteService, userService } from './api';
 
@@ -52,6 +58,39 @@ export function useUpdateSite() {
   const invalidate = useInvalidateSites();
   return useMutation({
     mutationFn: (request: UpdateSiteRequest) => siteService.update(request),
+    onSuccess: invalidate,
+  });
+}
+
+/** Contratistas asignados a un sitio. */
+export const useSiteAssignments = (siteId: string | undefined) =>
+  useQuery({
+    queryKey: queryKeys.siteAssignments(siteId ?? ''),
+    queryFn: () => siteService.assignments(siteId as string),
+    enabled: Boolean(siteId),
+  });
+
+/** Asignar o quitar contratistas cambia la lista del sitio y su conteo en la tarjeta. */
+function useInvalidateAssignments() {
+  const queryClient = useQueryClient();
+  return (_: unknown, request: SiteAssignmentRequest) => {
+    void queryClient.invalidateQueries({ queryKey: queryKeys.siteAssignments(request.siteId) });
+    void queryClient.invalidateQueries({ queryKey: queryKeys.allSites });
+  };
+}
+
+export function useAssignSite() {
+  const invalidate = useInvalidateAssignments();
+  return useMutation({
+    mutationFn: (request: SiteAssignmentRequest) => siteService.assign(request),
+    onSuccess: invalidate,
+  });
+}
+
+export function useUnassignSite() {
+  const invalidate = useInvalidateAssignments();
+  return useMutation({
+    mutationFn: (request: SiteAssignmentRequest) => siteService.unassign(request),
     onSuccess: invalidate,
   });
 }

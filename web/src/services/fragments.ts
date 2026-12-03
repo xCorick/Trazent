@@ -24,6 +24,7 @@ export const SITE_FIELDS = gql`
     longitude
     radiusMeters
     isActive
+    assignedContractors
   }
 `;
 

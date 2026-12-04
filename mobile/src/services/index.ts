@@ -288,6 +288,21 @@ const REGISTER_ATTENDANCE = gql`
   ${ATTENDANCE_FIELDS}
 `;
 
+/**
+ * Salida sin entrada abierta en el mismo sitio: la API (validación propuesta a María) responde
+ * BAD_USER_INPUT con «No hay una entrada abierta en este sitio». Se acepta también en inglés,
+ * como llegan otros mensajes de la API. Es 422 (no se reintenta): en la cola sin conexión queda
+ * como rechazado en Perfil con este mensaje.
+ */
+const NO_OPEN_CHECK_IN = /entrada abierta|open check-?in/i;
+
+function translateAttendanceError(error: unknown): unknown {
+  if (error instanceof ApiError && error.code === 'BAD_USER_INPUT' && NO_OPEN_CHECK_IN.test(error.message)) {
+    return new ApiError('No hay una entrada abierta en este sitio.', 422, 'BAD_USER_INPUT');
+  }
+  return error;
+}
+
 export const attendanceService = {
   mine: async (): Promise<Attendance[]> => {
     if (mocksEnabled) return mockApi.attendances.mine();
@@ -300,11 +315,15 @@ export const attendanceService = {
     if (mocksEnabled) return mockApi.attendances.checkIn(request);
     const photoKey = await uploadImage('ATTENDANCE', request.clientId, request.photoUri);
     const { photoUri: _photoUri, ...fields } = request;
-    const data = await graphql<{ attendances: { register: Attendance } }>(REGISTER_ATTENDANCE, {
-      // La API espera el enum por nombre (CHECK_IN / CHECK_OUT), no el número.
-      input: { ...fields, type: ATTENDANCE_TYPE_NAMES[fields.type], photoKey },
-    });
-    return normalizeAttendance(data.attendances.register);
+    try {
+      const data = await graphql<{ attendances: { register: Attendance } }>(REGISTER_ATTENDANCE, {
+        // La API espera el enum por nombre (CHECK_IN / CHECK_OUT), no el número.
+        input: { ...fields, type: ATTENDANCE_TYPE_NAMES[fields.type], photoKey },
+      });
+      return normalizeAttendance(data.attendances.register);
+    } catch (error) {
+      throw translateAttendanceError(error);
+    }
   },
 };
 
@@ -316,10 +335,33 @@ const REGISTER_DEVICE_TOKEN = gql`
   }
 `;
 
+const UNREGISTER_DEVICE_TOKEN = gql`
+  mutation UnregisterDeviceToken($token: String!) {
+    devices {
+      unregisterToken(token: $token)
+    }
+  }
+`;
+
+/** Último token de Expo Push registrado en este teléfono, para quitarlo al cerrar sesión. */
+let registeredToken: string | null = null;
+
 export const deviceService = {
   /** Guarda el token de Expo Push del teléfono para recibir notificaciones. */
   registerToken: async (input: RegisterDeviceTokenRequest): Promise<void> => {
+    // Se recuerda aunque la API falle: al cerrar sesión se intenta quitar de todos modos.
+    registeredToken = input.token;
     if (mocksEnabled) return;
     await graphql(REGISTER_DEVICE_TOKEN, { input });
+  },
+  /**
+   * Quita de la API el token del teléfono. Se llama antes de auth.logout: si no, el siguiente
+   * usuario del teléfono recibiría las notificaciones del anterior.
+   */
+  unregisterCurrentToken: async (): Promise<void> => {
+    const token = registeredToken;
+    registeredToken = null;
+    if (!token || mocksEnabled) return;
+    await graphql(UNREGISTER_DEVICE_TOKEN, { token });
   },
 };

@@ -1,3 +1,4 @@
+import * as Notifications from 'expo-notifications';
 import { useEffect } from 'react';
 import { Platform } from 'react-native';
 import { getExpoPushToken } from '@/device/notifications';
@@ -13,7 +14,8 @@ export function usePushRegistration(userId: string | undefined) {
   useEffect(() => {
     if (!userId) return;
     let cancelled = false;
-    void (async () => {
+
+    const register = async () => {
       try {
         const token = await getExpoPushToken();
         if (!token || cancelled) return;
@@ -24,9 +26,22 @@ export function usePushRegistration(userId: string | undefined) {
       } catch (error) {
         console.warn('No se pudo registrar el token de notificaciones.', error);
       }
-    })();
+    };
+
+    void register();
+
+    // Si Firebase cambia el token del teléfono, se registra el nuevo. En Android, pedir el token
+    // también dispara este evento con el mismo token: sin comparar, se volvería a registrar sin fin.
+    let deviceToken: string | null = null;
+    const subscription = Notifications.addPushTokenListener(({ data }) => {
+      const token = String(data);
+      const changed = deviceToken !== null && deviceToken !== token;
+      deviceToken = token;
+      if (changed) void register();
+    });
     return () => {
       cancelled = true;
+      subscription.remove();
     };
   }, [userId]);
 }

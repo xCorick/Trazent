@@ -3,7 +3,7 @@ import { colors, radius, spacing } from '@/theme/tokens';
 import { AttendanceType } from '@/types';
 import { AppButton, AppText, Icon } from '@/ui';
 import { formatTime, formatToday } from '@/utils/format';
-import { useLastMovement } from '../hooks';
+import { useLastMovement, useSites } from '../hooks';
 import { GeofenceBadge } from './GeofenceBadge';
 
 interface TodayCardProps {
@@ -11,18 +11,27 @@ interface TodayCardProps {
   onRegister: () => void;
 }
 
-/** Tarjeta principal del inicio: saludo, último registro y botón de asistencia. */
+/**
+ * Tarjeta principal del inicio: saludo, último registro y botón de asistencia.
+ * El resumen usa el último movimiento de cualquier sitio y dice en cuál fue. Si toca entrada o
+ * salida se decide en Asistencia, según el sitio que se elija.
+ */
 export function TodayCard({ greeting, onRegister }: TodayCardProps) {
-  const { isLoading, last, queued, nextType } = useLastMovement();
-  const label = nextType === AttendanceType.CheckIn ? 'Registrar entrada' : 'Registrar salida';
+  const { isLoading, last } = useLastMovement();
+  const sites = useSites();
+  const queued = last !== undefined && last.attendance === undefined;
+  // Los registros en cola no traen el nombre del sitio: se busca en el catálogo.
+  const siteName =
+    last?.attendance?.siteName ?? sites.data?.find((site) => site.id === last?.siteId)?.name ?? 'el sitio';
 
   let status: string;
-  if (queued) {
-    status = `${queued.type === AttendanceType.CheckIn ? 'Entrada' : 'Salida'} guardada a las ${formatTime(queued.capturedAtDevice)}, pendiente de enviar.`;
-  } else if (last) {
-    status = `${last.type === AttendanceType.CheckIn ? 'Entrada' : 'Salida'} registrada a las ${formatTime(last.receivedAtServer)} · ${last.siteName}`;
-  } else {
+  if (!last) {
     status = 'Aún no registras tu entrada.';
+  } else {
+    const movement = last.type === AttendanceType.CheckIn ? 'Entrada' : 'Salida';
+    status = last.attendance
+      ? `${movement} en ${siteName} · ${formatTime(last.attendance.receivedAtServer)}`
+      : `${movement} en ${siteName} · ${formatTime(last.at)}, pendiente de enviar.`;
   }
 
   return (
@@ -43,13 +52,13 @@ export function TodayCard({ greeting, onRegister }: TodayCardProps) {
           </AppText>
         </View>
       )}
-      {!queued && last && (
+      {last?.attendance && (
         <View style={styles.badge}>
-          <GeofenceBadge status={last.geofenceStatus} distanceMeters={last.distanceMeters} />
+          <GeofenceBadge status={last.attendance.geofenceStatus} distanceMeters={last.attendance.distanceMeters} />
         </View>
       )}
       <View style={styles.cta}>
-        <AppButton label={label} icon="camera" variant="light" onPress={onRegister} />
+        <AppButton label="Registrar asistencia" icon="camera" variant="light" onPress={onRegister} />
       </View>
     </View>
   );

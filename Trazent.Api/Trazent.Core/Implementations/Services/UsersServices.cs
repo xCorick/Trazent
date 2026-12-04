@@ -246,5 +246,58 @@ namespace Trazent.Core.Implementations.Services
             }
         }
         #endregion
+        #region ResetPasswordAsync
+        /// <summary>
+        /// Gives the user a new temporary password, returned only in this response. As with a new account,
+        /// the user must change it on the next login (D-17, D-25). The database also unlocks the account
+        /// and closes every open session.
+        /// </summary>
+        public async Task<IResult<UserCreationResult>> ResetPasswordAsync(Guid userId, Guid companyId, Guid resetById)
+        {
+            if (userId == Guid.Empty)
+                return Result.Failed<UserCreationResult>(new Error(ErrorCodes.BadUserInput, "Invalid user identifier."));
+            if (userId == resetById)
+                return Result.Failed<UserCreationResult>(new Error(ErrorCodes.BadUserInput,
+                    "Use auth.changePassword to change your own password."));
+
+            try
+            {
+                await _dbContext.EnsureConnectionAsync();
+                _coreUnitRepositories.SetConnection(_dbContext.Connection, _dbContext.Transaction);
+
+                var user = await _coreUnitRepositories.UsersRepository.GetUserById(userId, companyId);
+                if (user is null)
+                    return Result.Failed<UserCreationResult>(new Error(ErrorCodes.NotFound, "User not found."));
+
+                var temporaryPassword = GenerateTemporaryPassword();
+                var passwordHash = _passwordHasher.HashPassword(user, temporaryPassword);
+                var securityStamp = Guid.NewGuid().ToString("N");
+
+                var reset = false;
+                await _dbContext.ExecuteInTransactionAsync(async () =>
+                {
+                    _coreUnitRepositories.SetConnection(_dbContext.Connection, _dbContext.Transaction);
+                    reset = await _coreUnitRepositories.UsersRepository
+                        .ResetPasswordAsync(userId, companyId, passwordHash, securityStamp);
+                });
+
+                if (!reset)
+                    return Result.Failed<UserCreationResult>(new Error(ErrorCodes.NotFound, "User not found."));
+
+                user.MustChangePassword = true;
+                await _realtime.ToStaffAsync(new RealtimeEvent(RealtimeEntities.User, RealtimeActions.Updated, userId));
+
+                return Result.Success(new UserCreationResult
+                {
+                    User = user,
+                    TemporaryPassword = temporaryPassword
+                });
+            }
+            catch (ApiException ex)
+            {
+                return Result.Failed<UserCreationResult>(ex.ToError());
+            }
+        }
+        #endregion
     }
 }

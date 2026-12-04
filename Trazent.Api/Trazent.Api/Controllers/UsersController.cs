@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using AutoMapper;
+using GraphQL.AspNet;
 using GraphQL.AspNet.Attributes;
 using GraphQL.AspNet.Interfaces.Controllers;
 using Microsoft.AspNetCore.Authorization;
@@ -99,6 +100,23 @@ public sealed class UsersController : AppControllerBase
             current.Company = new Companies { Id = companyId };
             return await _services.UpdateUserByIdAsync(current).MapAsync(Resolve);
         });
+    }
+
+    /// <summary>
+    /// Gives the user a new temporary password, shown only in this response; the user must change it on the
+    /// next login. Closes the user's open sessions.
+    /// </summary>
+    [Authorize(Roles = "0")]
+    [Mutation("resetPassword", typeof(UserCreationResultType))]
+    public Task<IGraphActionResult> ResetPassword(GraphId id)
+    {
+        if (!TryGetCompanyId(out var companyId)
+            || !Guid.TryParse(HttpContext?.User?.FindFirst("user_id")?.Value, out var adminId))
+            return Task.FromResult(Error("Unauthenticated.", ErrorCodes.Unauthenticated));
+        if (!Guid.TryParse(id.Value, out var userId))
+            return Task.FromResult(Error("Invalid user identifier.", ErrorCodes.BadUserInput));
+
+        return ValidateInputModel(() => _services.ResetPasswordAsync(userId, companyId, adminId).MapAsync(Resolve));
     }
 
     private bool TryGetCompanyId(out Guid companyId) =>

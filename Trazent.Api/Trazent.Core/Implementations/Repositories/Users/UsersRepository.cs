@@ -212,5 +212,28 @@ namespace Trazent.Core.Implementations.Repositories
             return Convert.ToInt16(result) == (short)status;
         }
         #endregion
+        #region ResetPasswordAsync
+        /// <summary>
+        /// Saves a new temporary password (must_change_password = true), unlocks the account and revokes
+        /// every refresh token. Returns false when the user doesn't exist in the company.
+        /// </summary>
+        public async Task<bool> ResetPasswordAsync(Guid userId, Guid companyId, string passwordHash, string securityStamp)
+        {
+            if (_connection == null)
+                throw new InvalidOperationException("Connection not initialized.");
+
+            await using var command = new NpgsqlCommand("reset_user_password", _connection, _transaction)
+            {
+                CommandType = CommandType.StoredProcedure
+            };
+
+            command.Parameters.AddWithValue("p_id", userId);
+            command.Parameters.AddWithValue("p_company_id", companyId);
+            command.Parameters.AddWithValue("p_password_hash", passwordHash);
+            command.Parameters.AddWithValue("p_security_stamp", securityStamp);
+
+            return await command.ExecuteScalarAsync() is true;
+        }
+        #endregion
     }
 }

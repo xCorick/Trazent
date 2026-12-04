@@ -19,7 +19,8 @@ namespace Trazent.Core.Implementations.Repositories.Tasks
         }
 
         #region CreateTaskAsync
-        public async Task<Guid> CreateTaskAsync(TaskEntity task)
+        /// <summary>Creates the task; with a clientId already used, returns that task with IsDuplicate = true.</summary>
+        public async Task<(Guid Id, bool IsDuplicate)> CreateTaskAsync(TaskEntity task)
         {
             await using var command = CreateCommand("create_task");
             command.Parameters.AddWithValue("p_company_id", task.Company.Id);
@@ -29,7 +30,23 @@ namespace Trazent.Core.Implementations.Repositories.Tasks
             command.Parameters.AddWithValue("p_title", task.Title);
             command.Parameters.AddWithValue("p_description", (object?)task.Description ?? DBNull.Value);
             command.Parameters.AddWithValue("p_due_at", (object?)task.DueAt ?? DBNull.Value);
-            return (Guid)(await command.ExecuteScalarAsync())!;
+            command.Parameters.AddWithValue("p_client_id", (object?)task.ClientId ?? DBNull.Value);
+
+            await using var reader = await command.ExecuteReaderAsync();
+            if (!await reader.ReadAsync())
+                throw new InvalidOperationException("create_task returned no row.");
+
+            return (reader.GetGuid(reader.GetOrdinal("task_id")), reader.GetBoolean(reader.GetOrdinal("is_duplicate")));
+        }
+        #endregion
+
+        #region GetTaskIdByClientIdAsync
+        public async Task<Guid?> GetTaskIdByClientIdAsync(Guid clientId, Guid companyId)
+        {
+            await using var command = CreateCommand("get_task_id_by_client_id");
+            command.Parameters.AddWithValue("p_client_id", clientId);
+            command.Parameters.AddWithValue("p_company_id", companyId);
+            return await command.ExecuteScalarAsync() is Guid id ? id : null;
         }
         #endregion
 

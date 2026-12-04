@@ -14,6 +14,7 @@ namespace Trazent.Core.Infraestructure.Services
         Task<IResult<List<Users>>> GetUsersByCompany(Guid companyId, RoleTypeEnum? role = null,StatusTypeEnum? status = null);
         Task<IResult<Users>> UpdateUserByIdAsync(Users user);
         Task<IResult<Users>> ChangeIsActiveAsync( Guid userId, Guid companyId, StatusTypeEnum status);
+        Task<IResult<UserCreationResult>> ResetPasswordAsync(Guid userId, Guid companyId, Guid resetById);
     }
 }
 

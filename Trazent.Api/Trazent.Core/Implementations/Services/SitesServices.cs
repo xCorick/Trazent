@@ -131,7 +131,7 @@ namespace Trazent.Core.Implementations.Services
             }
         }
 
-        public async Task<IResult<string>> AssignUserToSiteAsync(Guid siteId, Guid userId, Guid assignedById, Guid? companyId = null)
+        public async Task<IResult<bool>> AssignUserToSiteAsync(Guid siteId, Guid userId, Guid assignedById, Guid? companyId = null)
         {
             try
             {
@@ -159,12 +159,12 @@ namespace Trazent.Core.Implementations.Services
                         new Dictionary<string, string> { ["type"] = "site_assigned", ["siteId"] = siteId.ToString() }));
                 }
 
-                return Result.Success(assignmentId.ToString());
+                return Result.Success(true);
             }
-            catch (ApiException ex) { return Result.Failed<string>(ex.ToError()); }
+            catch (ApiException ex) { return Result.Failed<bool>(ex.ToError()); }
         }
 
-        public async Task<IResult<string>> UnassignUserFromSiteAsync(Guid siteId, Guid userId, Guid? companyId = null)
+        public async Task<IResult<bool>> UnassignUserFromSiteAsync(Guid siteId, Guid userId, Guid? companyId = null)
         {
             try
             {
@@ -181,10 +181,10 @@ namespace Trazent.Core.Implementations.Services
                     await _realtime.ToUserAndStaffAsync(userId, new RealtimeEvent(
                         RealtimeEntities.SiteAssignment, RealtimeActions.Unassigned, siteId, SiteId: siteId, UserId: userId));
 
-                return Result.Success(removed.ToString().ToLowerInvariant());
+                return Result.Success(removed);
             }
             catch (ApiException ex) { 
-                return Result.Failed<string>(ex.ToError()); 
+                return Result.Failed<bool>(ex.ToError()); 
             }
         }
     }

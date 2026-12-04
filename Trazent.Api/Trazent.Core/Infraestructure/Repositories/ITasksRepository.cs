@@ -5,7 +5,8 @@ namespace Trazent.Core.Infraestructure.Repositories
 {
     public interface ITasksRepository : IRepositoryBase
     {
-        Task<Guid> CreateTaskAsync(Tasks task);
+        Task<(Guid Id, bool IsDuplicate)> CreateTaskAsync(Tasks task);
+        Task<Guid?> GetTaskIdByClientIdAsync(Guid clientId, Guid companyId);
         Task<List<Tasks>> GetTasksByCompanyAsync(Guid companyId, TaskStatusTypeEnum? status = null, Guid? assignedToId = null);
         Task<List<Tasks>> GetMyTasksAsync(Guid userId);
         Task<Tasks?> GetTaskByIdAsync(Guid id, Guid companyId, Guid? assignedToId = null);

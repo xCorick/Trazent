@@ -94,16 +94,17 @@ Un `clientId` repetido **no es error**: la operación devuelve el registro que y
 
 ## Reglas de negocio que la API debe respetar
 
-| Regla                                                                                                                                                                                                              | Decisión   | Respuesta si no se cumple                       |
-| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------- | ----------------------------------------------- |
-| El contratista solo registra asistencia en sitios a los que está asignado                                                                                                                                          | D-15       | `FORBIDDEN`                                     |
-| Una sola entrada abierta a la vez: no se registra entrada con otra entrada abierta del mismo día (en cualquier sitio), ni salida sin una entrada abierta en ese sitio. El orden se toma por `capturedAtDevice`     | D-33       | `CONFLICT` (entrada), `BAD_USER_INPUT` (salida) |
-| Un rechazo de evidencia o de asistencia exige comentario                                                                                                                                                           | —          | `BAD_USER_INPUT`                                |
-| Una tarea completada se puede reabrir; al reabrir se limpia `completedAt`                                                                                                                                          | D-16       | —                                               |
-| Una tarea pasa a completada solo si tiene al menos una evidencia aprobada; aprobar una evidencia no completa la tarea                                                                                              | D-31       | `BAD_USER_INPUT`                                |
-| Un usuario con contraseña temporal debe cambiarla antes de usar el sistema: `auth.login` devuelve `mustChangePassword: true` y las demás operaciones responden `FORBIDDEN` hasta que llame a `auth.changePassword` | D-17, D-25 | `FORBIDDEN`                                     |
-| El correo es único dentro de la empresa                                                                                                                                                                            | D-18       | `CONFLICT`                                      |
-| En el dashboard, `requiresReview` cuenta solo asistencias con `requires_review` sin revisar; `pendingAttendances` cuenta todas las pendientes                                                                      | D-14, D-27 | —                                               |
+| Regla                                                                                                                                                                                                                                                 | Decisión   | Respuesta si no se cumple                       |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------- | ----------------------------------------------- |
+| El contratista solo registra asistencia en sitios a los que está asignado                                                                                                                                                                             | D-15       | `FORBIDDEN`                                     |
+| Una sola entrada abierta a la vez: no se registra entrada con otra entrada abierta del mismo día (en cualquier sitio), ni salida sin una entrada abierta en ese sitio. El orden se toma por `capturedAtDevice`                                        | D-33       | `CONFLICT` (entrada), `BAD_USER_INPUT` (salida) |
+| Un rechazo de evidencia o de asistencia exige comentario                                                                                                                                                                                              | —          | `BAD_USER_INPUT`                                |
+| Una tarea completada se puede reabrir; al reabrir se limpia `completedAt`                                                                                                                                                                             | D-16       | —                                               |
+| Una tarea pasa a completada solo si tiene al menos una evidencia aprobada; aprobar una evidencia no completa la tarea                                                                                                                                 | D-31       | `BAD_USER_INPUT`                                |
+| Un usuario con contraseña temporal debe cambiarla antes de usar el sistema: `auth.login` devuelve `mustChangePassword: true` y las demás operaciones responden `FORBIDDEN` hasta que llame a `auth.changePassword`                                    | D-17, D-25 | `FORBIDDEN`                                     |
+| `users.resetPassword` da otra contraseña temporal (se muestra una sola vez), obliga a cambiarla al entrar, desbloquea la cuenta y cierra las sesiones abiertas del usuario. No se usa para la propia contraseña (para eso está `auth.changePassword`) | D-17, D-25 | `BAD_USER_INPUT` (propia), `NOT_FOUND`          |
+| El correo es único dentro de la empresa                                                                                                                                                                                                               | D-18       | `CONFLICT`                                      |
+| En el dashboard, `requiresReview` cuenta solo asistencias con `requires_review` sin revisar; `pendingAttendances` cuenta todas las pendientes                                                                                                         | D-14, D-27 | —                                               |
 
 ## Operaciones
 
@@ -125,6 +126,7 @@ Un `clientId` repetido **no es error**: la operación devuelve el registro que y
 | users       | `activeContractors` → `[User]`                                                              | query    | web          | `get_contractors_by_company`                                     |
 | users       | `create(input: CreateUserInput!)` → `{ user temporaryPassword }`                            | mutation | web (admin)  | `create_user`, `create_contractor`                               |
 | users       | `update(input: UpdateUserInput!)` → `User`                                                  | mutation | web (admin)  | `update_user_profile`, `update_contractor`, `change_user_status` |
+| users       | `resetPassword(id: ID!)` → `{ user temporaryPassword }`                                     | mutation | web (admin)  | `reset_user_password`                                            |
 | tasks       | `list(filter: TaskFilterInput)` → `[Task]`                                                  | query    | web          | `get_tasks_by_company`                                           |
 | tasks       | `mine` → `[Task]`                                                                           | query    | móvil        | `get_my_tasks`                                                   |
 | tasks       | `byId(id: ID!)` → `Task`                                                                    | query    | web, móvil   | `get_task_by_id`                                                 |
@@ -170,6 +172,7 @@ input CreateTaskInput {
   title: String!
   description: String
   dueAt: String
+  clientId: ID # opcional por ahora: UUID del panel; si se repite, devuelve la tarea ya creada (no la duplica)
 }
 input ChangeTaskStatusInput {
   taskId: ID!

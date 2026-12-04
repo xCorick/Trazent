@@ -2,7 +2,7 @@ import NetInfo from '@react-native-community/netinfo';
 import { useQueryClient } from '@tanstack/react-query';
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
-import { authService } from '@/services';
+import { authService, deviceService } from '@/services';
 import { ApiError } from '@/services/apiError';
 import { companyStorage } from '@/services/companyStorage';
 import { SESSION_EXPIRED_MESSAGE, isSessionRejected, session as apiSession } from '@/services/session';
@@ -104,6 +104,12 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const logout = useCallback(async () => {
+    try {
+      // Antes de auth.logout, que invalida el token de acceso. Si falla (sin red), se cierra la sesión igual.
+      await deviceService.unregisterCurrentToken();
+    } catch {
+      // Sin red o sin la operación en la API: se cierra la sesión igual.
+    }
     try {
       await authService.logout();
     } catch {

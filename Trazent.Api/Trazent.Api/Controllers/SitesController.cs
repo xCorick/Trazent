@@ -9,6 +9,7 @@ using Trazent.Core.Infraestructure.Services;
 using Trazent.Infraestructure.Common.Constants;
 using Trazent.Infraestructure.Common.Entities;
 using Trazent.Infraestructure.Common.Extensions;
+using Trazent.Infraestructure.Models;
 
 namespace Trazent.Api.Controllers;
 
@@ -120,8 +121,9 @@ public sealed class SitesController : AppControllerBase
         return ValidateInputModel(() => _services.GetSiteAssignmentsBySiteAsync(id, companyId).MapAsync(Resolve));
     }
 
+    /// <summary>Assigns the contractor to the site. Returns true; assigning twice is not an error.</summary>
     [Authorize(Roles = "0")]
-    [Mutation("assign", typeof(string))]
+    [Mutation("assign", typeof(bool))]
     public Task<IGraphActionResult> Assign(SiteAssignmentInput input)
     {
         if (!TryGetCompanyId(out var companyId) || !TryGetUserId(out var assignedById))
@@ -129,17 +131,23 @@ public sealed class SitesController : AppControllerBase
 
         return ValidateInputModel(() => _services
             .AssignUserToSiteAsync(input.SiteId, input.UserId, assignedById, companyId)
-            .MapAsync(Resolve));
+            .MapAsync(ResolveBoolean));
     }
 
+    /// <summary>Removes the assignment. Returns false when the contractor wasn't assigned to the site.</summary>
     [Authorize(Roles = "0")]
-    [Mutation("unassign", typeof(string))]
+    [Mutation("unassign", typeof(bool))]
     public Task<IGraphActionResult> Unassign(SiteAssignmentInput input) =>
         !TryGetCompanyId(out var companyId)
             ? Task.FromResult(Error(ErrorCodes.Unauthenticated, ErrorCodes.Unauthenticated))
             : ValidateInputModel(() => _services
                 .UnassignUserFromSiteAsync(input.SiteId, input.UserId, companyId)
-                .MapAsync(Resolve));
+                .MapAsync(ResolveBoolean));
+
+    private IGraphActionResult ResolveBoolean(IResult<bool> result) =>
+        result.Error is not null
+            ? Error(result.Error.Description, result.Error.Code ?? ErrorCodes.InternalServerError)
+            : Ok(result.Data);
 
     private bool TryGetCompanyId(out Guid companyId) =>
         Guid.TryParse(HttpContext?.User?.FindFirst("company_id")?.Value, out companyId);

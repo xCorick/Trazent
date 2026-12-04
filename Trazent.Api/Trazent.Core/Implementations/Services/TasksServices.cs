@@ -34,15 +34,25 @@ namespace Trazent.Core.Implementations.Services
         }
 
         #region CreateTaskAsync
+        /// <summary>
+        /// Creates a task. Idempotent by clientId (when the panel sends it): a retry returns the task already
+        /// created, before any validation and without notifying again.
+        /// </summary>
         public async Task<IResult<Tasks>> CreateTaskAsync(Tasks task)
         {
             if (string.IsNullOrWhiteSpace(task.Title))
                 return Failure<Tasks>(ErrorCodes.BadUserInput, "Title is required.");
+            if (task.ClientId == Guid.Empty)
+                return Failure<Tasks>(ErrorCodes.BadUserInput, "Invalid clientId.");
 
             try
             {
                 var repositories = await GetRepositoriesAsync();
                 var companyId = task.Company.Id;
+
+                if (task.ClientId is Guid clientId
+                    && await repositories.TasksRepository.GetTaskIdByClientIdAsync(clientId, companyId) is Guid existingId)
+                    return await GetTaskByIdAsync(existingId, companyId);
 
                 var site = await repositories.SitesRepository.GetSiteByIdAsync(task.Site.Id, companyId);
                 if (site is null)
@@ -57,14 +67,16 @@ namespace Trazent.Core.Implementations.Services
                     return Failure<Tasks>(ErrorCodes.BadUserInput, "A task can only be assigned to an active contractor.");
 
                 Guid id = Guid.Empty;
+                var isDuplicate = false;
                 await _dbContext.ExecuteInTransactionAsync(async () =>
                 {
                     _repositories.SetConnection(_dbContext.Connection, _dbContext.Transaction);
-                    id = await _repositories.TasksRepository.CreateTaskAsync(task);
+                    (id, isDuplicate) = await _repositories.TasksRepository.CreateTaskAsync(task);
                 });
 
+                // A duplicate here means the same request arrived twice at once; the first one already notified.
                 var result = await GetTaskByIdAsync(id, companyId);
-                if (result.Data is { } created)
+                if (result.Data is { } created && !isDuplicate)
                 {
                     await _realtime.ToUserAndStaffAsync(created.AssignedToId, new RealtimeEvent(
                         RealtimeEntities.Task, RealtimeActions.Created, id,

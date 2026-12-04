@@ -172,6 +172,7 @@ input CreateTaskInput {
   title: String!
   description: String
   dueAt: String
+  clientId: ID # opcional por ahora: UUID del panel; si se repite, devuelve la tarea ya creada (no la duplica)
 }
 input ChangeTaskStatusInput {
   taskId: ID!

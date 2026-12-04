@@ -1,10 +1,18 @@
 import { router } from 'expo-router';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, StyleSheet, View } from 'react-native';
 import { env } from '@/config/env';
 import { getCurrentPosition } from '@/device/location';
 import type { DevicePosition } from '@/device/location';
-import { GeofenceBadge, previewGeofence, useCheckIn, useLastMovement, useSites } from '@/features/attendance';
+import {
+  GeofenceBadge,
+  isInside,
+  previewGeofence,
+  useCheckIn,
+  useSiteMovement,
+  useSiteMovements,
+  useSites,
+} from '@/features/attendance';
 import type { CheckInResult } from '@/features/attendance';
 import { useOffline } from '@/offline';
 import { errorMessage } from '@/services/apiError';
@@ -38,7 +46,7 @@ const locationOptions: { label: string; value: LocationMode }[] = [
 export default function AttendanceScreen() {
   const { online } = useOffline();
   const sites = useSites();
-  const { nextType } = useLastMovement();
+  const { bySite } = useSiteMovements();
   const checkIn = useCheckIn();
 
   const [typeChoice, setTypeChoice] = useState<AttendanceType | null>(null);
@@ -49,10 +57,39 @@ export default function AttendanceScreen() {
   const [locating, setLocating] = useState(false);
   const [result, setResult] = useState<CheckInResult | null>(null);
 
-  // Mientras el usuario no elija, se propone lo lógico: entrada o salida según el último registro.
-  const type = typeChoice ?? nextType;
   const site = sites.data?.find((s) => s.id === siteChoice) ?? sites.data?.[0];
+  // Entrada o salida se decide por sitio: el último movimiento EN ESTE SITIO, no el de cualquiera.
+  const { last: siteLast, nextType } = useSiteMovement(site?.id);
+  // Mientras el usuario no elija, se propone lo lógico para el sitio elegido.
+  const type = typeChoice ?? nextType;
+
+  const chooseType = (value: AttendanceType) => {
+    if (value === AttendanceType.CheckOut && !isInside(siteLast)) {
+      Alert.alert('Registrar salida', 'No tienes entrada en este sitio. ¿Registrar la salida de todos modos?', [
+        { text: 'Cancelar', style: 'cancel' },
+        { text: 'Registrar salida', onPress: () => setTypeChoice(value) },
+      ]);
+      return;
+    }
+    setTypeChoice(value);
+  };
+  // Se recalcula sola si el tiempo real trae una geocerca nueva: `site` es el objeto recién consultado.
   const preview = useMemo(() => (site && position ? previewGeofence(site, position) : null), [site, position]);
+
+  // Si el sitio que se estaba usando desaparece (lo desactivaron o le quitaron la asignación),
+  // se toma el primero disponible y se avisa. La ubicación y la elección manual eran de ese sitio.
+  const [siteGone, setSiteGone] = useState(false);
+  const previousSiteId = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    const previous = previousSiteId.current;
+    if (previous && sites.data && !sites.data.some((s) => s.id === previous)) {
+      setSiteChoice(null);
+      setTypeChoice(null);
+      setPosition(null);
+      setSiteGone(true);
+    }
+    previousSiteId.current = site?.id;
+  }, [sites.data, site?.id]);
 
   const reset = () => {
     setTypeChoice(null);
@@ -136,9 +173,12 @@ export default function AttendanceScreen() {
   const ready = Boolean(site && photo && position);
   // sites.active respondió con una lista vacía: el contratista no tiene sitios asignados.
   const noSites = sites.data?.length === 0;
-  const submitLabel = online
-    ? `Registrar ${type === AttendanceType.CheckIn ? 'entrada' : 'salida'}`
-    : 'Guardar sin conexión';
+  // Con el nombre del sitio en el botón no hay duda de dónde se registra.
+  const submitLabel = !online
+    ? 'Guardar sin conexión'
+    : type === AttendanceType.CheckIn
+      ? `Registrar entrada en ${site?.name ?? 'el sitio'}`
+      : `Registrar salida de ${site?.name ?? 'el sitio'}`;
 
   if (noSites) {
     return (
@@ -172,7 +212,7 @@ export default function AttendanceScreen() {
       <AppText variant="title">Registrar asistencia</AppText>
       <SegmentedControl
         value={type}
-        onChange={setTypeChoice}
+        onChange={chooseType}
         options={[
           { label: 'Entrada', value: AttendanceType.CheckIn },
           { label: 'Salida', value: AttendanceType.CheckOut },
@@ -180,26 +220,40 @@ export default function AttendanceScreen() {
       />
 
       <SectionTitle>1. Sitio de trabajo</SectionTitle>
+      {siteGone && (
+        <Banner tone="orange" icon="warning">
+          Ese sitio ya no está disponible.
+        </Banner>
+      )}
       {sites.isLoading ? (
         <ActivityIndicator color={colors.blue700} />
       ) : (
-        sites.data?.map((item) => (
-          <Card
-            key={item.id}
-            selected={item.id === site?.id}
-            onPress={() => {
-              setSiteChoice(item.id);
-              setPosition(null);
-            }}
-          >
-            <AppText variant="label">{item.name}</AppText>
-            {item.address && (
-              <AppText variant="caption" tone="muted">
-                {item.address} · radio {item.radiusMeters} m
+        sites.data?.map((item) => {
+          const last = bySite.get(item.id);
+          return (
+            <Card
+              key={item.id}
+              selected={item.id === site?.id}
+              onPress={() => {
+                setSiteChoice(item.id);
+                setSiteGone(false);
+                setPosition(null);
+                // La elección manual de entrada o salida no pasa de un sitio a otro.
+                setTypeChoice(null);
+              }}
+            >
+              <AppText variant="label">{item.name}</AppText>
+              {item.address && (
+                <AppText variant="caption" tone="muted">
+                  {item.address} · radio {item.radiusMeters} m
+                </AppText>
+              )}
+              <AppText variant="caption" tone={isInside(last) ? 'primary' : 'muted'}>
+                {isInside(last) && last ? `Dentro desde ${formatTime(last.at)}` : 'Sin entrada'}
               </AppText>
-            )}
-          </Card>
-        ))
+            </Card>
+          );
+        })
       )}
 
       <SectionTitle>2. Fotografía</SectionTitle>

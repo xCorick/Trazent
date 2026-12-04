@@ -1,4 +1,5 @@
 import { SymbolView } from 'expo-symbols';
+import { Platform, useWindowDimensions } from 'react-native';
 import type { AndroidSymbol, SFSymbol } from 'expo-symbols';
 import { colors } from '@/theme/tokens';
 
@@ -39,7 +40,17 @@ interface IconProps {
 
 export function Icon({ name, size = 20, color = colors.text }: IconProps) {
   const icon = icons[name];
-  return (
-    <SymbolView name={{ ios: icon.ios, android: icon.android, web: icon.android }} size={size} tintColor={color} />
-  );
+  const { fontScale } = useWindowDimensions();
+  const symbolName = { ios: icon.ios, android: icon.android, web: icon.android };
+
+  if (Platform.OS !== 'ios' && fontScale !== 1) {
+    // En Android, expo-symbols dibuja el ícono como texto (fuente Material Symbols) dentro de una
+    // caja de size × size. Si el usuario agrandó la letra del sistema, Android escala ese texto, el
+    // ícono se sale de la caja y se ve cortado. Se compensa la escala para que mida exactamente `size`.
+    return (
+      <SymbolView name={symbolName} size={size / fontScale} tintColor={color} style={{ width: size, height: size }} />
+    );
+  }
+
+  return <SymbolView name={symbolName} size={size} tintColor={color} />;
 }

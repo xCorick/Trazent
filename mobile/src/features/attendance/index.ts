@@ -1,5 +1,13 @@
-export { useCheckIn, useLastMovement, useMyAttendances, useSites } from './hooks';
-export type { CheckInDraft, CheckInResult } from './hooks';
+export {
+  isInside,
+  useCheckIn,
+  useLastMovement,
+  useMyAttendances,
+  useSiteMovement,
+  useSiteMovements,
+  useSites,
+} from './hooks';
+export type { CheckInDraft, CheckInResult, Movement } from './hooks';
 export { previewGeofence } from './geofence';
 export { GeofenceBadge } from './components/GeofenceBadge';
 export { TodayCard } from './components/TodayCard';

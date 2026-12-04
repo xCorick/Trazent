@@ -1,19 +1,22 @@
 import { Stack } from 'expo-router';
 import { useSession } from '@/features/auth';
 import { usePushRegistration } from '@/features/notifications';
+import { RealtimeConnection } from '@/features/realtime';
 import { OfflineProvider } from '@/offline';
 import { colors } from '@/theme/tokens';
 
 /**
- * Pantallas con sesión. La cola sin conexión y el registro de notificaciones viven
+ * Pantallas con sesión. La cola sin conexión, el registro de notificaciones y el tiempo real viven
  * aquí: solo funcionan cuando hay un contratista con sesión iniciada.
  */
 export default function AppLayout() {
-  const { user } = useSession();
+  const { user, mustChangePassword } = useSession();
   usePushRegistration(user?.id);
 
   return (
     <OfflineProvider>
+      {/* Dentro de OfflineProvider porque solo conecta con red. */}
+      <RealtimeConnection enabled={user !== null && !mustChangePassword} />
       <Stack
         screenOptions={{
           headerTintColor: colors.blue700,

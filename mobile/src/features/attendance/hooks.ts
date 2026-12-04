@@ -5,8 +5,12 @@ import { outbox, useOffline } from '@/offline';
 import { attendanceService, catalogService } from '@/services';
 import { isRetryable } from '@/services/apiError';
 import { queryKeys } from '@/services/queryKeys';
-import { AttendanceType } from '@/types';
 import type { Attendance, CheckInRequest } from '@/types';
+import { isInside, movementProblem, nextTypeAfter } from './openEntry';
+import type { Movement } from './openEntry';
+
+export { isInside, movementProblem, OPEN_ENTRY_MAX_HOURS } from './openEntry';
+export type { Movement } from './openEntry';
 
 export const useSites = () => useQuery({ queryKey: queryKeys.sites, queryFn: catalogService.sites });
 
@@ -58,16 +62,6 @@ export function useCheckIn() {
   });
 }
 
-/** Un registro de entrada o salida, ya enviado o todavía en la cola sin conexión. */
-export interface Movement {
-  type: AttendanceType;
-  siteId: string;
-  /** Hora de captura en el teléfono (ISO 8601). */
-  at: string;
-  /** Registro de la API; undefined si sigue en la cola sin conexión. */
-  attendance?: Attendance;
-}
-
 /**
  * Todos los movimientos del contratista, del más reciente al más antiguo, contando la cola sin
  * conexión. Se ordenan por hora de captura: un registro sin conexión llega tarde al servidor
@@ -96,12 +90,6 @@ function useMovements() {
   return { movements, isLoading: attendances.isLoading };
 }
 
-const nextTypeAfter = (last: Movement | undefined) =>
-  last?.type === AttendanceType.CheckIn ? AttendanceType.CheckOut : AttendanceType.CheckIn;
-
-/** true si el último movimiento en el sitio es una entrada sin su salida. */
-export const isInside = (last: Movement | undefined) => last?.type === AttendanceType.CheckIn;
-
 /**
  * Último movimiento general del contratista, de cualquier sitio. Solo para el resumen del inicio:
  * para decidir entre entrada y salida se usa useSiteMovement, que mira el sitio elegido.
@@ -118,28 +106,6 @@ export function useLastMovement() {
 export function useOpenEntry() {
   const { last, isLoading } = useLastMovement();
   return { isLoading, openEntry: isInside(last) ? last : undefined };
-}
-
-/**
- * Regla de registro: una sola entrada abierta a la vez, y su salida en el mismo sitio (la misma
- * geocerca). Devuelve el motivo si el movimiento no se permite, o null si sí.
- */
-export function movementProblem(
-  openEntry: Movement | undefined,
-  type: AttendanceType,
-  siteId: string,
-  openSiteName = 'otro sitio',
-): string | null {
-  if (type === AttendanceType.CheckIn && openEntry) {
-    return `Tienes una entrada abierta en ${openSiteName}. Registra tu salida antes de una nueva entrada.`;
-  }
-  if (type === AttendanceType.CheckOut && !openEntry) {
-    return 'No tienes una entrada abierta. Registra primero tu entrada.';
-  }
-  if (type === AttendanceType.CheckOut && openEntry && openEntry.siteId !== siteId) {
-    return `Tu entrada abierta es en ${openSiteName}. La salida debe registrarse en ese mismo sitio.`;
-  }
-  return null;
 }
 
 /** Último movimiento en cada sitio (por id de sitio). Lo usan las tarjetas de sitio de Asistencia. */

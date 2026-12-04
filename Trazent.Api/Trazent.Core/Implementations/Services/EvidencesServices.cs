@@ -17,12 +17,18 @@ public sealed class EvidencesServices : IEvidencesServices
     private readonly IAppDbContext _dbContext;
     private readonly ICoreUnitRepositories _repositories;
     private readonly IPhotoStorage _photos;
+    private readonly IPushNotifier _push;
+    private readonly IRealtimeNotifier _realtime;
 
-    public EvidencesServices(IAppDbContext dbContext, ICoreUnitRepositories repositories, IPhotoStorage photos)
+    public EvidencesServices(
+        IAppDbContext dbContext, ICoreUnitRepositories repositories, IPhotoStorage photos,
+        IPushNotifier push, IRealtimeNotifier realtime)
     {
         _dbContext = dbContext;
         _repositories = repositories;
         _photos = photos;
+        _push = push;
+        _realtime = realtime;
     }
 
     private async Task<ICoreUnitRepositories> GetRepositoriesAsync()
@@ -56,7 +62,13 @@ public sealed class EvidencesServices : IEvidencesServices
                 id = await _repositories.EvidencesRepository.RegisterEvidenceAsync(evidence);
             });
 
-            return await GetByIdAsync(id, companyId, evidence.User.Id);
+            var result = await GetByIdAsync(id, companyId, evidence.User.Id);
+            // The task may have moved to in progress too; the taskId lets the panel refresh it.
+            if (result.Data is { } registered)
+                await _realtime.ToStaffAsync(new RealtimeEvent(
+                    RealtimeEntities.Evidence, RealtimeActions.Created, id,
+                    TaskId: registered.Task?.Id, UserId: registered.User?.Id));
+            return result;
         }
         catch (PostgresException ex) when (ex.SqlState == PostgresErrorCodes.RaiseException)
         {
@@ -127,9 +139,35 @@ public sealed class EvidencesServices : IEvidencesServices
                 await _repositories.EvidencesRepository.ReviewEvidenceAsync(id, companyId, reviewerId, status, comment);
             });
 
-            return await GetByIdAsync(id, companyId);
+            var result = await GetByIdAsync(id, companyId);
+            if (result.Data is { } evidence)
+            {
+                await _realtime.ToUserAndStaffAsync(evidence.User.Id, new RealtimeEvent(
+                    RealtimeEntities.Evidence, RealtimeActions.Reviewed, id,
+                    TaskId: evidence.Task?.Id, UserId: evidence.User.Id));
+                await NotifyReviewAsync(evidence, approve, comment);
+            }
+            return result;
         }
         catch (ApiException ex) { return Result.Failed<Evidence>(ex.ToError()); }
+    }
+
+    /// <summary>Tells the contractor who uploaded the evidence that it was approved or rejected.</summary>
+    private Task NotifyReviewAsync(Evidence evidence, bool approved, string? comment)
+    {
+        var title = evidence.Task?.Title ?? "your task";
+        var data = new Dictionary<string, string>
+        {
+            ["type"] = "evidence_reviewed",
+            ["taskId"] = evidence.Task?.Id.ToString() ?? string.Empty,
+            ["evidenceId"] = evidence.Id.ToString(),
+            ["status"] = approved ? nameof(ReviewStatusTypeEnum.APPROVED) : nameof(ReviewStatusTypeEnum.REJECTED)
+        };
+
+        var message = approved
+            ? new PushMessage("Evidence approved", $"Your evidence for \"{title}\" was approved.", data)
+            : new PushMessage("Evidence rejected", $"{title}: {comment}", data);
+        return _push.NotifyUserAsync(evidence.User.Id, message);
     }
     #endregion
 

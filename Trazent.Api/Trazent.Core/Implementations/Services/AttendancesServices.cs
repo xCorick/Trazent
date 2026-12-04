@@ -16,18 +16,23 @@ public sealed class AttendancesServices : IAttendancesServices
     private readonly IAppDbContext _dbContext;
     private readonly ICoreUnitRepositories _repositories;
     private readonly IPhotoStorage _photos;
+    private readonly IRealtimeNotifier _realtime;
     private readonly TimeZoneInfo _timeZone;
+    private readonly string _timeZoneId;
 
     public AttendancesServices(
         IAppDbContext dbContext,
         ICoreUnitRepositories repositories,
         IPhotoStorage photos,
-        IOptions<AttendanceSettings> settings)
+        IOptions<AttendanceSettings> settings,
+        IRealtimeNotifier realtime)
     {
         _dbContext = dbContext;
         _repositories = repositories;
         _photos = photos;
-        _timeZone = TimeZoneInfo.FindSystemTimeZoneById(settings.Value.TimeZone);
+        _realtime = realtime;
+        _timeZoneId = settings.Value.TimeZone;
+        _timeZone = TimeZoneInfo.FindSystemTimeZoneById(_timeZoneId);
     }
 
     private async Task<ICoreUnitRepositories> GetRepositoriesAsync()
@@ -40,7 +45,8 @@ public sealed class AttendancesServices : IAttendancesServices
     #region RegisterAttendanceAsync
     /// <summary>
     /// Registers a check-in/out. Idempotent by clientId: a retry returns the record already stored.
-    /// The database enforces D-15 (only sites assigned to the contractor) and computes the geofence.
+    /// The database enforces D-15 (only sites assigned to the contractor), D-33 (one open check-in at a time,
+    /// per local day in the configured time zone) and computes the geofence.
     /// </summary>
     public async Task<IResult<Attendance>> RegisterAttendanceAsync(Attendance attendance, Guid companyId)
     {
@@ -62,10 +68,15 @@ public sealed class AttendancesServices : IAttendancesServices
             await _dbContext.ExecuteInTransactionAsync(async () =>
             {
                 _repositories.SetConnection(_dbContext.Connection, _dbContext.Transaction);
-                id = await _repositories.AttendancesRepository.RegisterAttendanceAsync(attendance);
+                id = await _repositories.AttendancesRepository.RegisterAttendanceAsync(attendance, _timeZoneId);
             });
 
-            return await GetByIdAsync(id, companyId, attendance.User.Id);
+            var result = await GetByIdAsync(id, companyId, attendance.User.Id);
+            if (result.Data is { } registered)
+                await _realtime.ToStaffAsync(new RealtimeEvent(
+                    RealtimeEntities.Attendance, RealtimeActions.Created, id,
+                    SiteId: registered.Site?.Id, UserId: registered.User?.Id));
+            return result;
         }
         catch (PostgresException ex) when (ex.SqlState == PostgresErrorCodes.RaiseException)
         {
@@ -75,6 +86,12 @@ public sealed class AttendancesServices : IAttendancesServices
                 "SITE_NOT_FOUND" => Failure<Attendance>(ErrorCodes.NotFound, "Site not found."),
                 "SITE_INACTIVE" => Failure<Attendance>(ErrorCodes.BadUserInput, "Site is inactive."),
                 "USER_NOT_ALLOWED" => Failure<Attendance>(ErrorCodes.Forbidden, "Only active contractors can register attendance."),
+                // The database sends the name of the site with the open check-in as the HINT.
+                "CHECK_IN_ALREADY_OPEN" => Failure<Attendance>(ErrorCodes.Conflict,
+                    string.IsNullOrWhiteSpace(ex.Hint)
+                        ? "Check out of your current site before checking in again."
+                        : $"Check out of {ex.Hint} before checking in again."),
+                "NO_OPEN_CHECK_IN" => Failure<Attendance>(ErrorCodes.BadUserInput, "There is no open check-in at this site."),
                 _ => throw ex
             };
         }
@@ -113,6 +130,42 @@ public sealed class AttendancesServices : IAttendancesServices
     }
     #endregion
 
+    #region GetReportAsync
+    private const int MaxReportDays = 92;
+
+    /// <summary>
+    /// The company's attendances between two days (both inclusive), optionally filtered by site and contractor.
+    /// Days are in the configured time zone, the same as <see cref="GetTodayAsync"/>.
+    /// </summary>
+    public async Task<IResult<List<Attendance>>> GetReportAsync(
+        Guid companyId, DateOnly from, DateOnly to, Guid? siteId, Guid? userId)
+    {
+        if (to < from)
+            return Failure<List<Attendance>>(ErrorCodes.BadUserInput, "The end date is before the start date.");
+        if (to.DayNumber - from.DayNumber + 1 > MaxReportDays)
+            return Failure<List<Attendance>>(ErrorCodes.BadUserInput, $"The range can't exceed {MaxReportDays} days.");
+
+        try
+        {
+            var start = LocalDayStartUtc(from);
+            var end = LocalDayStartUtc(to.AddDays(1));
+
+            var repositories = await GetRepositoriesAsync();
+            var attendances = await repositories.AttendancesRepository.GetAttendancesByCompanyAsync(
+                companyId, start, end, siteId, userId);
+            return Result.Success(WithPhotoUrls(attendances));
+        }
+        catch (ApiException ex) { return Result.Failed<List<Attendance>>(ex.ToError()); }
+    }
+
+    /// <summary>UTC instant at which <paramref name="day"/> starts in the configured time zone.</summary>
+    private DateTime LocalDayStartUtc(DateOnly day)
+    {
+        var localMidnight = day.ToDateTime(TimeOnly.MinValue, DateTimeKind.Unspecified);
+        return new DateTimeOffset(localMidnight, _timeZone.GetUtcOffset(localMidnight)).UtcDateTime;
+    }
+    #endregion
+
     #region ReviewAttendanceAsync
     /// <summary>Accepts or rejects an attendance. Rejecting requires a comment.</summary>
     public async Task<IResult<Attendance>> ReviewAttendanceAsync(
@@ -142,7 +195,12 @@ public sealed class AttendancesServices : IAttendancesServices
                     id, companyId, reviewerId, status, verificationMethod, comment);
             });
 
-            return await GetByIdAsync(id, companyId);
+            var reviewed = await GetByIdAsync(id, companyId);
+            if (reviewed.Data is { } attendance)
+                await _realtime.ToUserAndStaffAsync(attendance.User.Id, new RealtimeEvent(
+                    RealtimeEntities.Attendance, RealtimeActions.Reviewed, id,
+                    SiteId: attendance.Site?.Id, UserId: attendance.User.Id));
+            return reviewed;
         }
         catch (ApiException ex) { return Result.Failed<Attendance>(ex.ToError()); }
     }

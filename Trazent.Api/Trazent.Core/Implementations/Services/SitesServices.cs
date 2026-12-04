@@ -14,11 +14,16 @@ namespace Trazent.Core.Implementations.Services
     {
         private readonly IAppDbContext _dbContext;
         private readonly ICoreUnitRepositories _repositories;
+        private readonly IPushNotifier _push;
+        private readonly IRealtimeNotifier _realtime;
 
-        public SitesServices(IAppDbContext dbContext, ICoreUnitRepositories repositories)
+        public SitesServices(
+            IAppDbContext dbContext, ICoreUnitRepositories repositories, IPushNotifier push, IRealtimeNotifier realtime)
         {
             _dbContext = dbContext;
             _repositories = repositories;
+            _push = push;
+            _realtime = realtime;
         }
 
         private async Task<ISitesRepository> GetRepositoryAsync()
@@ -38,6 +43,7 @@ namespace Trazent.Core.Implementations.Services
                     _repositories.SetConnection(_dbContext.Connection, _dbContext.Transaction);
                     site.Id = await repository.CreateSiteAsync(site);
                 });
+                await _realtime.ToCompanyAsync(new RealtimeEvent(RealtimeEntities.Site, RealtimeActions.Created, site.Id));
                 return Result.Success(site);
             }
             catch (ApiException ex) { return Result.Failed<Sites>(ex.ToError()); }
@@ -86,6 +92,7 @@ namespace Trazent.Core.Implementations.Services
                 });
                 if (updated is null)
                     throw new ApiException(ErrorCodes.SiteNotFound);
+                await _realtime.ToCompanyAsync(new RealtimeEvent(RealtimeEntities.Site, RealtimeActions.Updated, updated.Id));
                 return Result.Success(updated);
             }
             catch (ApiException ex) { return Result.Failed<Sites>(ex.ToError()); }
@@ -104,6 +111,7 @@ namespace Trazent.Core.Implementations.Services
                 });
                 if (site is null)
                     throw new ApiException(ErrorCodes.SiteNotFound);
+                await _realtime.ToCompanyAsync(new RealtimeEvent(RealtimeEntities.Site, RealtimeActions.Updated, site.Id));
                 return Result.Success(site);
             }
             catch (ApiException ex) { return Result.Failed<Sites>(ex.ToError()); }
@@ -123,23 +131,40 @@ namespace Trazent.Core.Implementations.Services
             }
         }
 
-        public async Task<IResult<string>> AssignUserToSiteAsync(Guid siteId, Guid userId, Guid assignedById, Guid? companyId = null)
+        public async Task<IResult<bool>> AssignUserToSiteAsync(Guid siteId, Guid userId, Guid assignedById, Guid? companyId = null)
         {
             try
             {
                 var repository = await GetRepositoryAsync();
+                // Assigning twice is a no-op in the database; only a new assignment notifies the contractor.
+                var alreadyAssigned = (await repository.GetSiteAssignmentsBySiteAsync(siteId, companyId))
+                    .Any(assignment => assignment.User?.Id == userId);
+
                 Guid assignmentId = Guid.Empty;
                 await _dbContext.ExecuteInTransactionAsync(async () =>
                 {
                     _repositories.SetConnection(_dbContext.Connection, _dbContext.Transaction);
                     assignmentId = await repository.AssignUserToSiteAsync(siteId, userId, assignedById, companyId);
                 });
-                return Result.Success(assignmentId.ToString());
+
+                if (!alreadyAssigned)
+                {
+                    await _realtime.ToUserAndStaffAsync(userId, new RealtimeEvent(
+                        RealtimeEntities.SiteAssignment, RealtimeActions.Assigned, assignmentId, SiteId: siteId, UserId: userId));
+
+                    var site = await (await GetRepositoryAsync()).GetSiteByIdAsync(siteId, companyId);
+                    await _push.NotifyUserAsync(userId, new PushMessage(
+                        "New site assigned",
+                        $"You can now check in and out at {site?.Name ?? "your new site"}.",
+                        new Dictionary<string, string> { ["type"] = "site_assigned", ["siteId"] = siteId.ToString() }));
+                }
+
+                return Result.Success(true);
             }
-            catch (ApiException ex) { return Result.Failed<string>(ex.ToError()); }
+            catch (ApiException ex) { return Result.Failed<bool>(ex.ToError()); }
         }
 
-        public async Task<IResult<string>> UnassignUserFromSiteAsync(Guid siteId, Guid userId, Guid? companyId = null)
+        public async Task<IResult<bool>> UnassignUserFromSiteAsync(Guid siteId, Guid userId, Guid? companyId = null)
         {
             try
             {
@@ -150,10 +175,16 @@ namespace Trazent.Core.Implementations.Services
                     _repositories.SetConnection(_dbContext.Connection, _dbContext.Transaction);
                     removed = await repository.UnassignUserFromSiteAsync(siteId, userId, companyId);
                 });
-                return Result.Success(removed.ToString().ToLowerInvariant());
+
+                // The assignment row is gone, so the event's id is the site.
+                if (removed)
+                    await _realtime.ToUserAndStaffAsync(userId, new RealtimeEvent(
+                        RealtimeEntities.SiteAssignment, RealtimeActions.Unassigned, siteId, SiteId: siteId, UserId: userId));
+
+                return Result.Success(removed);
             }
             catch (ApiException ex) { 
-                return Result.Failed<string>(ex.ToError()); 
+                return Result.Failed<bool>(ex.ToError()); 
             }
         }
     }

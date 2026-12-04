@@ -24,6 +24,7 @@ public sealed class DashboardServices : IDashboardServices
         _timeZone = settings.Value.TimeZone;
     }
 
+    #region GetSummaryAsync
     public async Task<IResult<DashboardSummary>> GetSummaryAsync(Guid companyId)
     {
         try
@@ -34,4 +35,5 @@ public sealed class DashboardServices : IDashboardServices
         }
         catch (ApiException ex) { return Result.Failed<DashboardSummary>(ex.ToError()); }
     }
+    #endregion
 }

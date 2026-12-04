@@ -19,7 +19,7 @@ namespace Trazent.Core.Implementations.Repositories.Attendances
         }
 
         #region RegisterAttendanceAsync
-        public async Task<Guid> RegisterAttendanceAsync(Attendance attendance)
+        public async Task<Guid> RegisterAttendanceAsync(Attendance attendance, string timeZone)
         {
             await using var command = CreateCommand("register_attendance");
             command.Parameters.AddWithValue("p_client_id", attendance.ClientId);
@@ -36,6 +36,7 @@ namespace Trazent.Core.Implementations.Repositories.Attendances
             command.Parameters.AddWithValue("p_is_mocked", attendance.IsMocked);
             command.Parameters.AddWithValue("p_photo_key", attendance.PhotoKey);
             command.Parameters.AddWithValue("p_sync_status", (short)attendance.StatusSync);
+            command.Parameters.AddWithValue("p_time_zone", timeZone);
 
             await using var reader = await command.ExecuteReaderAsync();
             if (!await reader.ReadAsync())

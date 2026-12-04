@@ -94,14 +94,16 @@ Un `clientId` repetido **no es error**: la operación devuelve el registro que y
 
 ## Reglas de negocio que la API debe respetar
 
-| Regla                                                                                                                                                                                                              | Decisión   | Respuesta si no se cumple |
-| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------- | ------------------------- |
-| El contratista solo registra asistencia en sitios a los que está asignado                                                                                                                                          | D-15       | `FORBIDDEN`               |
-| Un rechazo de evidencia o de asistencia exige comentario                                                                                                                                                           | —          | `BAD_USER_INPUT`          |
-| Una tarea completada se puede reabrir; al reabrir se limpia `completedAt`                                                                                                                                          | D-16       | —                         |
-| Un usuario con contraseña temporal debe cambiarla antes de usar el sistema: `auth.login` devuelve `mustChangePassword: true` y las demás operaciones responden `FORBIDDEN` hasta que llame a `auth.changePassword` | D-17, D-25 | `FORBIDDEN`               |
-| El correo es único dentro de la empresa                                                                                                                                                                            | D-18       | `CONFLICT`                |
-| En el dashboard, `requiresReview` cuenta solo asistencias con `requires_review` sin revisar; `pendingAttendances` cuenta todas las pendientes                                                                      | D-14, D-27 | —                         |
+| Regla                                                                                                                                                                                                              | Decisión   | Respuesta si no se cumple                       |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------- | ----------------------------------------------- |
+| El contratista solo registra asistencia en sitios a los que está asignado                                                                                                                                          | D-15       | `FORBIDDEN`                                     |
+| Una sola entrada abierta a la vez: no se registra entrada con otra entrada abierta del mismo día (en cualquier sitio), ni salida sin una entrada abierta en ese sitio. El orden se toma por `capturedAtDevice`     | D-33       | `CONFLICT` (entrada), `BAD_USER_INPUT` (salida) |
+| Un rechazo de evidencia o de asistencia exige comentario                                                                                                                                                           | —          | `BAD_USER_INPUT`                                |
+| Una tarea completada se puede reabrir; al reabrir se limpia `completedAt`                                                                                                                                          | D-16       | —                                               |
+| Una tarea pasa a completada solo si tiene al menos una evidencia aprobada; aprobar una evidencia no completa la tarea                                                                                              | D-31       | `BAD_USER_INPUT`                                |
+| Un usuario con contraseña temporal debe cambiarla antes de usar el sistema: `auth.login` devuelve `mustChangePassword: true` y las demás operaciones responden `FORBIDDEN` hasta que llame a `auth.changePassword` | D-17, D-25 | `FORBIDDEN`                                     |
+| El correo es único dentro de la empresa                                                                                                                                                                            | D-18       | `CONFLICT`                                      |
+| En el dashboard, `requiresReview` cuenta solo asistencias con `requires_review` sin revisar; `pendingAttendances` cuenta todas las pendientes                                                                      | D-14, D-27 | —                                               |
 
 ## Operaciones
 
@@ -139,6 +141,7 @@ Un `clientId` repetido **no es error**: la operación devuelve el registro que y
 | reports     | `attendance(filter: AttendanceReportInput!)` → `[Attendance]`                               | query    | web          | `get_attendances_by_company`                                     |
 | uploads     | `createSignature(input: UploadSignatureInput!)` → `UploadSignature`                         | mutation | móvil        | — (firma con Cloudinary)                                         |
 | devices     | `registerToken(input: RegisterDeviceTokenInput!)` → `Boolean`                               | mutation | móvil        | `register_device_token`                                          |
+| devices     | `unregisterToken(token: String!)` → `Boolean`                                               | mutation | móvil        | `delete_device_token`                                            |
 
 ## Tipos de entrada
 
@@ -259,9 +262,9 @@ input UploadSignatureInput {
   clientId: ID!
 }
 input RegisterDeviceTokenInput {
-  token: String!
+  token: String! # ExponentPushToken[...] o ExpoPushToken[...], máximo 255 caracteres
   platform: PlatformTypeEnum!
-} # pendiente en la API (devices.registerToken)
+}
 ```
 
 ## Tipos de salida
@@ -349,9 +352,69 @@ Variables de entorno de la API: `Cloudinary__CloudName`, `Cloudinary__ApiKey`, `
 ## Notificaciones push (Expo Push Service)
 
 1. Al iniciar sesión, el móvil manda su token de Expo con `devices.registerToken`. El token se guarda en la base de la
-   empresa con la que inició sesión.
-2. Cuando ocurre un evento para el contratista (le asignan una tarea, le revisan una evidencia), la API busca sus
-   tokens (`get_device_tokens_by_user`) y hace `POST https://exp.host/--/api/v2/push/send`. Si Expo falla, la operación
-   que disparó el aviso no se revierte; solo se registra el error.
-3. Una tarea periódica recorre las bases del catálogo, revisa los recibos de Expo y borra los tokens con
-   `DeviceNotRegistered` (`delete_device_token`, `delete_stale_device_tokens`).
+   empresa con la que inició sesión; si ya existía, se reasigna a este usuario.
+2. Antes de `auth.logout`, el móvil llama a `devices.unregisterToken(token)`. Solo borra el token si es del usuario de la
+   sesión y funciona aunque tenga contraseña temporal (D-25). Devuelve `false` si no había nada que borrar.
+3. Después de confirmar la operación, la API busca los tokens del contratista (`get_device_tokens_by_user`) y hace
+   `POST https://exp.host/--/api/v2/push/send` (hasta 100 mensajes por petición, 5 s de espera máxima). Si Expo falla,
+   la operación no se revierte; solo se registra el error en el log.
+4. Si la respuesta de Expo marca un token como `DeviceNotRegistered`, la API lo borra en ese momento
+   (`delete_device_token`).
+
+| Evento                                                  | Título / cuerpo                                                  | `data`                                                                |
+| ------------------------------------------------------- | ---------------------------------------------------------------- | --------------------------------------------------------------------- |
+| `sites.assign` (solo si la asignación es nueva)         | "New site assigned" / "You can now check in and out at {site}."  | `{ type: "site_assigned", siteId }`                                   |
+| `tasks.create`                                          | "New task" / "{task} at {site}."                                 | `{ type: "task_assigned", taskId }`                                   |
+| `tasks.changeStatus` a `COMPLETED` (si no lo estaba ya) | "Task completed" / "{task} was marked as completed."             | `{ type: "task_completed", taskId }`                                  |
+| `evidences.review` con `approve: true`                  | "Evidence approved" / "Your evidence for “{task}” was approved." | `{ type: "evidence_reviewed", taskId, evidenceId, status: APPROVED }` |
+| `evidences.review` con `approve: false`                 | "Evidence rejected" / "{task}: {comment}"                        | `{ type: "evidence_reviewed", taskId, evidenceId, status: REJECTED }` |
+
+Variable de entorno opcional: `Expo__AccessToken`, solo si se activa la seguridad de push en el proyecto de Expo.
+Pendiente: revisar los recibos de Expo (`getReceipts`) y limpiar tokens viejos con `delete_stale_device_tokens`.
+
+## Tiempo real (SignalR)
+
+La API avisa a los clientes conectados cuando algo cambia, para que vuelvan a pedir los datos con las consultas
+GraphQL que ya usan. El aviso solo lleva identificadores, nunca datos, así que cada cliente sigue viendo solo lo que sus
+permisos le dejan ver.
+
+- **Ruta:** `/hubs/events`. Está fuera de `/graphql`: no lleva `X-Company-Code`; la empresa sale del claim
+  `company_code` del token.
+- **Token:** el WebSocket no puede mandar el encabezado `Authorization`, así que va en la URL como `?access_token=...`
+  (el cliente de SignalR lo hace solo con `accessTokenFactory`). Sin token válido responde `401`. Con contraseña temporal
+  (D-25) la conexión se cierra.
+- **Método que escucha el cliente:** `changed`. El cliente no llama ningún método del hub.
+- **Cliente:** paquete `@microsoft/signalr` (navegador y React Native), con `withAutomaticReconnect()`. Al reconectarse,
+  conviene recargar los datos de la pantalla, porque los avisos de mientras estuvo desconectado no se reenvían.
+
+```json
+{
+  "entity": "site | siteAssignment | task | evidence | attendance | user",
+  "action": "created | updated | statusChanged | reviewed | assigned | unassigned",
+  "id": "uuid de la entidad",
+  "siteId": "uuid o null",
+  "taskId": "uuid o null",
+  "userId": "uuid o null (contratista afectado)",
+  "at": "2026-12-03T22:10:00Z"
+}
+```
+
+Grupos (se asignan al conectarse): `company:{código}` (todos), `staff:{código}` (administrador y supervisor) y
+`user:{código}:{userId}` (cada usuario, en todos sus teléfonos y pestañas).
+
+| Operación (después de confirmar la transacción)          | Aviso (`entity` / `action`)     | Lo reciben                      |
+| -------------------------------------------------------- | ------------------------------- | ------------------------------- |
+| `sites.create`                                           | `site` / `created`              | Toda la empresa                 |
+| `sites.update` (incluye activar o desactivar)            | `site` / `updated`              | Toda la empresa                 |
+| `sites.assign` (solo si la asignación es nueva)          | `siteAssignment` / `assigned`   | El contratista y staff          |
+| `sites.unassign` (solo si existía); `id` es el del sitio | `siteAssignment` / `unassigned` | El contratista y staff          |
+| `tasks.create`                                           | `task` / `created`              | El contratista asignado y staff |
+| `tasks.changeStatus`                                     | `task` / `statusChanged`        | El contratista asignado y staff |
+| `evidences.register`                                     | `evidence` / `created`          | Staff                           |
+| `evidences.review`                                       | `evidence` / `reviewed`         | El autor y staff                |
+| `attendances.register`                                   | `attendance` / `created`        | Staff                           |
+| `attendances.review`                                     | `attendance` / `reviewed`       | El autor y staff                |
+| `users.create`, `contractors.create`, `users.update`     | `user` / `created` o `updated`  | Staff                           |
+
+Con una sola instancia en Render no hace falta nada más. Si algún día se usan varias, hay que agregar un _backplane_
+(Redis o Azure SignalR Service) para que los avisos lleguen a todas.

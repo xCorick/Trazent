@@ -14,10 +14,16 @@ namespace Trazent.Core.Implementations.Services
         private readonly IAppDbContext _dbContext;
         private readonly ICoreUnitRepositories _repositories;
 
-        public TasksServices(IAppDbContext dbContext, ICoreUnitRepositories repositories)
+        private readonly IPushNotifier _push;
+        private readonly IRealtimeNotifier _realtime;
+
+        public TasksServices(
+            IAppDbContext dbContext, ICoreUnitRepositories repositories, IPushNotifier push, IRealtimeNotifier realtime)
         {
             _dbContext = dbContext;
             _repositories = repositories;
+            _push = push;
+            _realtime = realtime;
         }
 
         private async Task<ICoreUnitRepositories> GetRepositoriesAsync()
@@ -57,7 +63,18 @@ namespace Trazent.Core.Implementations.Services
                     id = await _repositories.TasksRepository.CreateTaskAsync(task);
                 });
 
-                return await GetTaskByIdAsync(id, companyId);
+                var result = await GetTaskByIdAsync(id, companyId);
+                if (result.Data is { } created)
+                {
+                    await _realtime.ToUserAndStaffAsync(created.AssignedToId, new RealtimeEvent(
+                        RealtimeEntities.Task, RealtimeActions.Created, id,
+                        SiteId: created.Site?.Id ?? site.Id, UserId: created.AssignedToId));
+                    await _push.NotifyUserAsync(created.AssignedToId, new PushMessage(
+                        "New task",
+                        $"{created.Title} at {created.Site?.Name ?? site.Name}.",
+                        new Dictionary<string, string> { ["type"] = "task_assigned", ["taskId"] = id.ToString() }));
+                }
+                return result;
             }
             catch (ApiException ex) { return Result.Failed<Tasks>(ex.ToError()); }
         }
@@ -121,13 +138,34 @@ namespace Trazent.Core.Implementations.Services
                 if (current is null)
                     return Failure<Tasks>(ErrorCodes.NotFound, "Task not found.");
 
+                // D-31: a task is completed only with at least one approved evidence.
+                if (status == TaskStatusTypeEnum.COMPLETED)
+                {
+                    var evidences = await repositories.EvidencesRepository.GetEvidencesByTaskAsync(id, companyId);
+                    if (!evidences.Any(e => e.ReviewStatus == ReviewStatusTypeEnum.APPROVED))
+                        return Failure<Tasks>(ErrorCodes.BadUserInput, "The task needs at least one approved evidence.");
+                }
+
                 await _dbContext.ExecuteInTransactionAsync(async () =>
                 {
                     _repositories.SetConnection(_dbContext.Connection, _dbContext.Transaction);
                     await _repositories.TasksRepository.ChangeTaskStatusAsync(id, companyId, changedById, status);
                 });
 
-                return await GetTaskByIdAsync(id, companyId);
+                var result = await GetTaskByIdAsync(id, companyId);
+                if (result.Data is { } updated)
+                    await _realtime.ToUserAndStaffAsync(updated.AssignedToId, new RealtimeEvent(
+                        RealtimeEntities.Task, RealtimeActions.StatusChanged, id,
+                        SiteId: updated.Site?.Id, UserId: updated.AssignedToId));
+
+                if (result.Data is { } changed
+                    && status == TaskStatusTypeEnum.COMPLETED
+                    && current.Status != TaskStatusTypeEnum.COMPLETED)
+                    await _push.NotifyUserAsync(changed.AssignedToId, new PushMessage(
+                        "Task completed",
+                        $"{changed.Title} was marked as completed.",
+                        new Dictionary<string, string> { ["type"] = "task_completed", ["taskId"] = id.ToString() }));
+                return result;
             }
             catch (ApiException ex) { return Result.Failed<Tasks>(ex.ToError()); }
         }

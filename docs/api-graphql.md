@@ -371,3 +371,50 @@ Variables de entorno de la API: `Cloudinary__CloudName`, `Cloudinary__ApiKey`, `
 
 Variable de entorno opcional: `Expo__AccessToken`, solo si se activa la seguridad de push en el proyecto de Expo.
 Pendiente: revisar los recibos de Expo (`getReceipts`) y limpiar tokens viejos con `delete_stale_device_tokens`.
+
+## Tiempo real (SignalR)
+
+La API avisa a los clientes conectados cuando algo cambia, para que vuelvan a pedir los datos con las consultas
+GraphQL que ya usan. El aviso solo lleva identificadores, nunca datos, así que cada cliente sigue viendo solo lo que sus
+permisos le dejan ver.
+
+- **Ruta:** `/hubs/events`. Está fuera de `/graphql`: no lleva `X-Company-Code`; la empresa sale del claim
+  `company_code` del token.
+- **Token:** el WebSocket no puede mandar el encabezado `Authorization`, así que va en la URL como `?access_token=...`
+  (el cliente de SignalR lo hace solo con `accessTokenFactory`). Sin token válido responde `401`. Con contraseña temporal
+  (D-25) la conexión se cierra.
+- **Método que escucha el cliente:** `changed`. El cliente no llama ningún método del hub.
+- **Cliente:** paquete `@microsoft/signalr` (navegador y React Native), con `withAutomaticReconnect()`. Al reconectarse,
+  conviene recargar los datos de la pantalla, porque los avisos de mientras estuvo desconectado no se reenvían.
+
+```json
+{
+  "entity": "site | siteAssignment | task | evidence | attendance | user",
+  "action": "created | updated | statusChanged | reviewed | assigned | unassigned",
+  "id": "uuid de la entidad",
+  "siteId": "uuid o null",
+  "taskId": "uuid o null",
+  "userId": "uuid o null (contratista afectado)",
+  "at": "2026-12-03T22:10:00Z"
+}
+```
+
+Grupos (se asignan al conectarse): `company:{código}` (todos), `staff:{código}` (administrador y supervisor) y
+`user:{código}:{userId}` (cada usuario, en todos sus teléfonos y pestañas).
+
+| Operación (después de confirmar la transacción)          | Aviso (`entity` / `action`)     | Lo reciben                      |
+| -------------------------------------------------------- | ------------------------------- | ------------------------------- |
+| `sites.create`                                           | `site` / `created`              | Toda la empresa                 |
+| `sites.update` (incluye activar o desactivar)            | `site` / `updated`              | Toda la empresa                 |
+| `sites.assign` (solo si la asignación es nueva)          | `siteAssignment` / `assigned`   | El contratista y staff          |
+| `sites.unassign` (solo si existía); `id` es el del sitio | `siteAssignment` / `unassigned` | El contratista y staff          |
+| `tasks.create`                                           | `task` / `created`              | El contratista asignado y staff |
+| `tasks.changeStatus`                                     | `task` / `statusChanged`        | El contratista asignado y staff |
+| `evidences.register`                                     | `evidence` / `created`          | Staff                           |
+| `evidences.review`                                       | `evidence` / `reviewed`         | El autor y staff                |
+| `attendances.register`                                   | `attendance` / `created`        | Staff                           |
+| `attendances.review`                                     | `attendance` / `reviewed`       | El autor y staff                |
+| `users.create`, `contractors.create`, `users.update`     | `user` / `created` o `updated`  | Staff                           |
+
+Con una sola instancia en Render no hace falta nada más. Si algún día se usan varias, hay que agregar un _backplane_
+(Redis o Azure SignalR Service) para que los avisos lleguen a todas.

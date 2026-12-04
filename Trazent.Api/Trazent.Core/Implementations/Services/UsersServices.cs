@@ -17,11 +17,14 @@ namespace Trazent.Core.Implementations.Services
     {
         private readonly IAppDbContext _dbContext;
         private readonly ICoreUnitRepositories _coreUnitRepositories;
+        private readonly IRealtimeNotifier _realtime;
         private readonly PasswordHasher<Users> _passwordHasher = new();
-        public UsersServices(IAppDbContext dbContext, ICoreUnitRepositories coreUnitRepositories)
+        public UsersServices(
+            IAppDbContext dbContext, ICoreUnitRepositories coreUnitRepositories, IRealtimeNotifier realtime)
         {
             _dbContext = dbContext;
             _coreUnitRepositories = coreUnitRepositories;
+            _realtime = realtime;
         }
 
         #region CreateUserAsync
@@ -85,6 +88,9 @@ namespace Trazent.Core.Implementations.Services
                         user.CreatedAt = DateTime.UtcNow;
                     }
                 });
+
+                // Covers contractors.create too, which creates the user through this method.
+                await _realtime.ToStaffAsync(new RealtimeEvent(RealtimeEntities.User, RealtimeActions.Created, user.Id));
 
                 return Result.Success(new UserCreationResult
                 {
@@ -185,6 +191,7 @@ namespace Trazent.Core.Implementations.Services
                 if (!updated)
                     return Failure<Users>(ErrorCodes.NotFound);
 
+                await _realtime.ToStaffAsync(new RealtimeEvent(RealtimeEntities.User, RealtimeActions.Updated, user.Id));
                 return Result.Success(user);
             }
             catch (PostgresException ex) when (ex.SqlState == PostgresErrorCodes.UniqueViolation)

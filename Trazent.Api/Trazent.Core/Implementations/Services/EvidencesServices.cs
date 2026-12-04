@@ -18,14 +18,17 @@ public sealed class EvidencesServices : IEvidencesServices
     private readonly ICoreUnitRepositories _repositories;
     private readonly IPhotoStorage _photos;
     private readonly IPushNotifier _push;
+    private readonly IRealtimeNotifier _realtime;
 
     public EvidencesServices(
-        IAppDbContext dbContext, ICoreUnitRepositories repositories, IPhotoStorage photos, IPushNotifier push)
+        IAppDbContext dbContext, ICoreUnitRepositories repositories, IPhotoStorage photos,
+        IPushNotifier push, IRealtimeNotifier realtime)
     {
         _dbContext = dbContext;
         _repositories = repositories;
         _photos = photos;
         _push = push;
+        _realtime = realtime;
     }
 
     private async Task<ICoreUnitRepositories> GetRepositoriesAsync()
@@ -59,7 +62,13 @@ public sealed class EvidencesServices : IEvidencesServices
                 id = await _repositories.EvidencesRepository.RegisterEvidenceAsync(evidence);
             });
 
-            return await GetByIdAsync(id, companyId, evidence.User.Id);
+            var result = await GetByIdAsync(id, companyId, evidence.User.Id);
+            // The task may have moved to in progress too; the taskId lets the panel refresh it.
+            if (result.Data is { } registered)
+                await _realtime.ToStaffAsync(new RealtimeEvent(
+                    RealtimeEntities.Evidence, RealtimeActions.Created, id,
+                    TaskId: registered.Task?.Id, UserId: registered.User?.Id));
+            return result;
         }
         catch (PostgresException ex) when (ex.SqlState == PostgresErrorCodes.RaiseException)
         {
@@ -132,7 +141,12 @@ public sealed class EvidencesServices : IEvidencesServices
 
             var result = await GetByIdAsync(id, companyId);
             if (result.Data is { } evidence)
+            {
+                await _realtime.ToUserAndStaffAsync(evidence.User.Id, new RealtimeEvent(
+                    RealtimeEntities.Evidence, RealtimeActions.Reviewed, id,
+                    TaskId: evidence.Task?.Id, UserId: evidence.User.Id));
                 await NotifyReviewAsync(evidence, approve, comment);
+            }
             return result;
         }
         catch (ApiException ex) { return Result.Failed<Evidence>(ex.ToError()); }

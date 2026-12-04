@@ -15,12 +15,15 @@ namespace Trazent.Core.Implementations.Services
         private readonly ICoreUnitRepositories _repositories;
 
         private readonly IPushNotifier _push;
+        private readonly IRealtimeNotifier _realtime;
 
-        public TasksServices(IAppDbContext dbContext, ICoreUnitRepositories repositories, IPushNotifier push)
+        public TasksServices(
+            IAppDbContext dbContext, ICoreUnitRepositories repositories, IPushNotifier push, IRealtimeNotifier realtime)
         {
             _dbContext = dbContext;
             _repositories = repositories;
             _push = push;
+            _realtime = realtime;
         }
 
         private async Task<ICoreUnitRepositories> GetRepositoriesAsync()
@@ -62,10 +65,15 @@ namespace Trazent.Core.Implementations.Services
 
                 var result = await GetTaskByIdAsync(id, companyId);
                 if (result.Data is { } created)
+                {
+                    await _realtime.ToUserAndStaffAsync(created.AssignedToId, new RealtimeEvent(
+                        RealtimeEntities.Task, RealtimeActions.Created, id,
+                        SiteId: created.Site?.Id ?? site.Id, UserId: created.AssignedToId));
                     await _push.NotifyUserAsync(created.AssignedToId, new PushMessage(
                         "New task",
                         $"{created.Title} at {created.Site?.Name ?? site.Name}.",
                         new Dictionary<string, string> { ["type"] = "task_assigned", ["taskId"] = id.ToString() }));
+                }
                 return result;
             }
             catch (ApiException ex) { return Result.Failed<Tasks>(ex.ToError()); }
@@ -145,6 +153,11 @@ namespace Trazent.Core.Implementations.Services
                 });
 
                 var result = await GetTaskByIdAsync(id, companyId);
+                if (result.Data is { } updated)
+                    await _realtime.ToUserAndStaffAsync(updated.AssignedToId, new RealtimeEvent(
+                        RealtimeEntities.Task, RealtimeActions.StatusChanged, id,
+                        SiteId: updated.Site?.Id, UserId: updated.AssignedToId));
+
                 if (result.Data is { } changed
                     && status == TaskStatusTypeEnum.COMPLETED
                     && current.Status != TaskStatusTypeEnum.COMPLETED)

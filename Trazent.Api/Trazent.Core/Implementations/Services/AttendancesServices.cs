@@ -16,6 +16,7 @@ public sealed class AttendancesServices : IAttendancesServices
     private readonly IAppDbContext _dbContext;
     private readonly ICoreUnitRepositories _repositories;
     private readonly IPhotoStorage _photos;
+    private readonly IRealtimeNotifier _realtime;
     private readonly TimeZoneInfo _timeZone;
     private readonly string _timeZoneId;
 
@@ -23,11 +24,13 @@ public sealed class AttendancesServices : IAttendancesServices
         IAppDbContext dbContext,
         ICoreUnitRepositories repositories,
         IPhotoStorage photos,
-        IOptions<AttendanceSettings> settings)
+        IOptions<AttendanceSettings> settings,
+        IRealtimeNotifier realtime)
     {
         _dbContext = dbContext;
         _repositories = repositories;
         _photos = photos;
+        _realtime = realtime;
         _timeZoneId = settings.Value.TimeZone;
         _timeZone = TimeZoneInfo.FindSystemTimeZoneById(_timeZoneId);
     }
@@ -68,7 +71,12 @@ public sealed class AttendancesServices : IAttendancesServices
                 id = await _repositories.AttendancesRepository.RegisterAttendanceAsync(attendance, _timeZoneId);
             });
 
-            return await GetByIdAsync(id, companyId, attendance.User.Id);
+            var result = await GetByIdAsync(id, companyId, attendance.User.Id);
+            if (result.Data is { } registered)
+                await _realtime.ToStaffAsync(new RealtimeEvent(
+                    RealtimeEntities.Attendance, RealtimeActions.Created, id,
+                    SiteId: registered.Site?.Id, UserId: registered.User?.Id));
+            return result;
         }
         catch (PostgresException ex) when (ex.SqlState == PostgresErrorCodes.RaiseException)
         {
@@ -187,7 +195,12 @@ public sealed class AttendancesServices : IAttendancesServices
                     id, companyId, reviewerId, status, verificationMethod, comment);
             });
 
-            return await GetByIdAsync(id, companyId);
+            var reviewed = await GetByIdAsync(id, companyId);
+            if (reviewed.Data is { } attendance)
+                await _realtime.ToUserAndStaffAsync(attendance.User.Id, new RealtimeEvent(
+                    RealtimeEntities.Attendance, RealtimeActions.Reviewed, id,
+                    SiteId: attendance.Site?.Id, UserId: attendance.User.Id));
+            return reviewed;
         }
         catch (ApiException ex) { return Result.Failed<Attendance>(ex.ToError()); }
     }

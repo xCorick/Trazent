@@ -4,6 +4,7 @@ import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useState } from 'react';
 import { SessionProvider, useSession } from '@/features/auth';
+import { useNotificationTaps } from '@/features/notifications';
 
 void SplashScreen.preventAutoHideAsync();
 
@@ -13,6 +14,8 @@ void SplashScreen.preventAutoHideAsync();
  */
 function RootNavigator() {
   const { user, restoring, mustChangePassword } = useSession();
+  // Escucha los toques en notificaciones aunque no haya sesión; se navega después del login.
+  useNotificationTaps();
 
   useEffect(() => {
     if (!restoring) void SplashScreen.hideAsync();

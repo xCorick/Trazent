@@ -335,10 +335,33 @@ const REGISTER_DEVICE_TOKEN = gql`
   }
 `;
 
+const UNREGISTER_DEVICE_TOKEN = gql`
+  mutation UnregisterDeviceToken($token: String!) {
+    devices {
+      unregisterToken(token: $token)
+    }
+  }
+`;
+
+/** Último token de Expo Push registrado en este teléfono, para quitarlo al cerrar sesión. */
+let registeredToken: string | null = null;
+
 export const deviceService = {
   /** Guarda el token de Expo Push del teléfono para recibir notificaciones. */
   registerToken: async (input: RegisterDeviceTokenRequest): Promise<void> => {
+    // Se recuerda aunque la API falle: al cerrar sesión se intenta quitar de todos modos.
+    registeredToken = input.token;
     if (mocksEnabled) return;
     await graphql(REGISTER_DEVICE_TOKEN, { input });
+  },
+  /**
+   * Quita de la API el token del teléfono. Se llama antes de auth.logout: si no, el siguiente
+   * usuario del teléfono recibiría las notificaciones del anterior.
+   */
+  unregisterCurrentToken: async (): Promise<void> => {
+    const token = registeredToken;
+    registeredToken = null;
+    if (!token || mocksEnabled) return;
+    await graphql(UNREGISTER_DEVICE_TOKEN, { token });
   },
 };

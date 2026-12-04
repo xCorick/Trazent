@@ -1,6 +1,6 @@
 import { Stack } from 'expo-router';
 import { useSession } from '@/features/auth';
-import { usePushRegistration } from '@/features/notifications';
+import { useNotificationHandling, usePushRegistration } from '@/features/notifications';
 import { RealtimeConnection } from '@/features/realtime';
 import { OfflineProvider } from '@/offline';
 import { colors } from '@/theme/tokens';
@@ -12,6 +12,7 @@ import { colors } from '@/theme/tokens';
 export default function AppLayout() {
   const { user, mustChangePassword } = useSession();
   usePushRegistration(user?.id);
+  useNotificationHandling();
 
   return (
     <OfflineProvider>

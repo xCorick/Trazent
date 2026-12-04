@@ -2,6 +2,7 @@ using System.Security.Claims;
 using System.Text;
 using GraphQL.AspNet.Configuration;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.IdentityModel.Tokens;
 using Trazent.Api.DataAccess;
 using Trazent.Api.GraphQL.Mapping;
@@ -53,6 +54,14 @@ builder.Services.Configure<AttendanceSettings>(builder.Configuration.GetSection(
 builder.Services.Configure<ExpoSettings>(builder.Configuration.GetSection(ExpoSettings.SectionName));
 builder.Services.AddHttpClient<IPushNotifier, ExpoPushNotifier>(client => client.Timeout = TimeSpan.FromSeconds(5));
 builder.Services.AddSignalR();
+// Render terminates HTTPS in its proxy and calls the API over HTTP with X-Forwarded-For/Proto.
+// The proxy's address isn't fixed, so every proxy is trusted; the API is only reachable through Render.
+builder.Services.Configure<ForwardedHeadersOptions>(options =>
+{
+    options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+    options.KnownIPNetworks.Clear();
+    options.KnownProxies.Clear();
+});
 builder.Services.AddScoped<IRealtimeNotifier, SignalRRealtimeNotifier>();
 builder.Services
     .AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
@@ -108,6 +117,10 @@ builder.Services
 
 var app = builder.Build();
 
+// First, so the rest of the pipeline sees the client's real IP and scheme. No UseHttpsRedirection:
+// behind Render the API only receives HTTP, and Render already redirects to HTTPS.
+app.UseForwardedHeaders();
+
 // Configure the HTTP request pipeline.
 if (app.Environment.IsDevelopment())
 {
@@ -116,8 +129,6 @@ if (app.Environment.IsDevelopment())
 
 app.UseCors();
 
-app.UseForwardedHeaders();
-app.UseHttpsRedirection();
 app.UseAuthentication();
 app.UseMiddleware<TenantResolutionMiddleware>();
 app.UseAuthorization();

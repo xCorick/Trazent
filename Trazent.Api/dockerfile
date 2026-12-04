@@ -21,4 +21,7 @@ COPY --from=build /app/publish .
 
 EXPOSE 8080
 
+# Non-root user that the .NET images already define (APP_UID). Port 8080 doesn't need root.
+USER $APP_UID
+
 CMD ["sh", "-c", "dotnet Trazent.Api.dll --urls http://+:${PORT:-8080}"]

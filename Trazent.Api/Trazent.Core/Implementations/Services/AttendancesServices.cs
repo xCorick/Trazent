@@ -113,6 +113,42 @@ public sealed class AttendancesServices : IAttendancesServices
     }
     #endregion
 
+    #region GetReportAsync
+    private const int MaxReportDays = 92;
+
+    /// <summary>
+    /// The company's attendances between two days (both inclusive), optionally filtered by site and contractor.
+    /// Days are in the configured time zone, the same as <see cref="GetTodayAsync"/>.
+    /// </summary>
+    public async Task<IResult<List<Attendance>>> GetReportAsync(
+        Guid companyId, DateOnly from, DateOnly to, Guid? siteId, Guid? userId)
+    {
+        if (to < from)
+            return Failure<List<Attendance>>(ErrorCodes.BadUserInput, "The end date is before the start date.");
+        if (to.DayNumber - from.DayNumber + 1 > MaxReportDays)
+            return Failure<List<Attendance>>(ErrorCodes.BadUserInput, $"The range can't exceed {MaxReportDays} days.");
+
+        try
+        {
+            var start = LocalDayStartUtc(from);
+            var end = LocalDayStartUtc(to.AddDays(1));
+
+            var repositories = await GetRepositoriesAsync();
+            var attendances = await repositories.AttendancesRepository.GetAttendancesByCompanyAsync(
+                companyId, start, end, siteId, userId);
+            return Result.Success(WithPhotoUrls(attendances));
+        }
+        catch (ApiException ex) { return Result.Failed<List<Attendance>>(ex.ToError()); }
+    }
+
+    /// <summary>UTC instant at which <paramref name="day"/> starts in the configured time zone.</summary>
+    private DateTime LocalDayStartUtc(DateOnly day)
+    {
+        var localMidnight = day.ToDateTime(TimeOnly.MinValue, DateTimeKind.Unspecified);
+        return new DateTimeOffset(localMidnight, _timeZone.GetUtcOffset(localMidnight)).UtcDateTime;
+    }
+    #endregion
+
     #region ReviewAttendanceAsync
     /// <summary>Accepts or rejects an attendance. Rejecting requires a comment.</summary>
     public async Task<IResult<Attendance>> ReviewAttendanceAsync(

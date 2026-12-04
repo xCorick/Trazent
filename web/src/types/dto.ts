@@ -33,6 +33,12 @@ export interface ChangeTaskStatusRequest {
   status: TaskStatus;
 }
 
+/** Asignar o quitar a un contratista de un sitio (solo administrador). */
+export interface SiteAssignmentRequest {
+  siteId: string;
+  userId: string;
+}
+
 export interface CreateTaskRequest {
   siteId: string;
   assignedToId: string;

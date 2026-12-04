@@ -18,6 +18,8 @@ import type {
   ReviewEvidenceRequest,
   SaveSiteRequest,
   Site,
+  SiteAssignment,
+  SiteAssignmentRequest,
   Task,
   TaskQuery,
   UpdateSiteRequest,
@@ -41,6 +43,9 @@ function toUser(mockUser: MockUser): User {
   void mustChangePassword;
   return user;
 }
+
+/** Asignaciones de contratistas a sitios (en memoria, como el resto de los datos simulados). */
+const siteAssignments: SiteAssignment[] = [];
 
 const ROLE_ORDER: Record<Role, number> = { [Role.Admin]: 0, [Role.Supervisor]: 1, [Role.Contractor]: 2 };
 
@@ -305,7 +310,43 @@ export const mockApi = {
     async list(): Promise<Site[]> {
       await delay();
       requireAdmin();
-      return clone([...sites].sort((a, b) => Number(b.isActive) - Number(a.isActive) || a.name.localeCompare(b.name)));
+      return clone(
+        [...sites]
+          .sort((a, b) => Number(b.isActive) - Number(a.isActive) || a.name.localeCompare(b.name))
+          .map((site) => ({
+            ...site,
+            assignedContractors: siteAssignments.filter((a) => a.siteId === site.id).length,
+          })),
+      );
+    },
+    async assignments(siteId: string): Promise<SiteAssignment[]> {
+      await delay();
+      requireAdmin();
+      return clone(siteAssignments.filter((a) => a.siteId === siteId));
+    },
+    async assign({ siteId, userId }: SiteAssignmentRequest): Promise<void> {
+      await delay(400);
+      const admin = requireAdmin();
+      const user = users.find((u) => u.id === userId && u.role === Role.Contractor);
+      if (!sites.some((s) => s.id === siteId) || !user) throw new ApiError('Sitio o contratista no válido.', 400);
+      if (siteAssignments.some((a) => a.siteId === siteId && a.userId === userId)) return;
+      siteAssignments.push({
+        id: `sa-${Date.now()}`,
+        siteId,
+        userId,
+        fullName: user.fullName,
+        email: user.email,
+        userStatus: user.status,
+        assignedById: admin.id,
+        assignedByName: admin.fullName,
+        assignedAt: new Date().toISOString(),
+      });
+    },
+    async unassign({ siteId, userId }: SiteAssignmentRequest): Promise<void> {
+      await delay(300);
+      requireAdmin();
+      const index = siteAssignments.findIndex((a) => a.siteId === siteId && a.userId === userId);
+      if (index >= 0) siteAssignments.splice(index, 1);
     },
     async create(request: SaveSiteRequest): Promise<Site> {
       await delay(500);

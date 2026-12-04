@@ -7,6 +7,7 @@ using Trazent.Api.DataAccess;
 using Trazent.Api.GraphQL.Mapping;
 using Trazent.Api.Middleware;
 using Trazent.Api.Observability;
+using Trazent.Core.Implementations.Services;
 using Trazent.Core.Infraestructure.Services;
 using Trazent.Core;
 using AutoMapper;
@@ -48,6 +49,8 @@ builder.Services.RegisterCoreServices();
 builder.Services.Configure<AuthSettings>(builder.Configuration.GetSection("Auth"));
 builder.Services.Configure<CloudinarySettings>(builder.Configuration.GetSection(CloudinarySettings.SectionName));
 builder.Services.Configure<AttendanceSettings>(builder.Configuration.GetSection(AttendanceSettings.SectionName));
+builder.Services.Configure<ExpoSettings>(builder.Configuration.GetSection(ExpoSettings.SectionName));
+builder.Services.AddHttpClient<IPushNotifier, ExpoPushNotifier>(client => client.Timeout = TimeSpan.FromSeconds(5));
 builder.Services
     .AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
     .AddJwtBearer(options =>

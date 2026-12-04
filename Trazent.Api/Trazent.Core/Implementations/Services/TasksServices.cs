@@ -14,10 +14,13 @@ namespace Trazent.Core.Implementations.Services
         private readonly IAppDbContext _dbContext;
         private readonly ICoreUnitRepositories _repositories;
 
-        public TasksServices(IAppDbContext dbContext, ICoreUnitRepositories repositories)
+        private readonly IPushNotifier _push;
+
+        public TasksServices(IAppDbContext dbContext, ICoreUnitRepositories repositories, IPushNotifier push)
         {
             _dbContext = dbContext;
             _repositories = repositories;
+            _push = push;
         }
 
         private async Task<ICoreUnitRepositories> GetRepositoriesAsync()
@@ -57,7 +60,13 @@ namespace Trazent.Core.Implementations.Services
                     id = await _repositories.TasksRepository.CreateTaskAsync(task);
                 });
 
-                return await GetTaskByIdAsync(id, companyId);
+                var result = await GetTaskByIdAsync(id, companyId);
+                if (result.Data is { } created)
+                    await _push.NotifyUserAsync(created.AssignedToId, new PushMessage(
+                        "New task",
+                        $"{created.Title} at {created.Site?.Name ?? site.Name}.",
+                        new Dictionary<string, string> { ["type"] = "task_assigned", ["taskId"] = id.ToString() }));
+                return result;
             }
             catch (ApiException ex) { return Result.Failed<Tasks>(ex.ToError()); }
         }
@@ -135,7 +144,15 @@ namespace Trazent.Core.Implementations.Services
                     await _repositories.TasksRepository.ChangeTaskStatusAsync(id, companyId, changedById, status);
                 });
 
-                return await GetTaskByIdAsync(id, companyId);
+                var result = await GetTaskByIdAsync(id, companyId);
+                if (result.Data is { } changed
+                    && status == TaskStatusTypeEnum.COMPLETED
+                    && current.Status != TaskStatusTypeEnum.COMPLETED)
+                    await _push.NotifyUserAsync(changed.AssignedToId, new PushMessage(
+                        "Task completed",
+                        $"{changed.Title} was marked as completed.",
+                        new Dictionary<string, string> { ["type"] = "task_completed", ["taskId"] = id.ToString() }));
+                return result;
             }
             catch (ApiException ex) { return Result.Failed<Tasks>(ex.ToError()); }
         }

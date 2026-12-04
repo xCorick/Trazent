@@ -17,12 +17,15 @@ public sealed class EvidencesServices : IEvidencesServices
     private readonly IAppDbContext _dbContext;
     private readonly ICoreUnitRepositories _repositories;
     private readonly IPhotoStorage _photos;
+    private readonly IPushNotifier _push;
 
-    public EvidencesServices(IAppDbContext dbContext, ICoreUnitRepositories repositories, IPhotoStorage photos)
+    public EvidencesServices(
+        IAppDbContext dbContext, ICoreUnitRepositories repositories, IPhotoStorage photos, IPushNotifier push)
     {
         _dbContext = dbContext;
         _repositories = repositories;
         _photos = photos;
+        _push = push;
     }
 
     private async Task<ICoreUnitRepositories> GetRepositoriesAsync()
@@ -127,9 +130,30 @@ public sealed class EvidencesServices : IEvidencesServices
                 await _repositories.EvidencesRepository.ReviewEvidenceAsync(id, companyId, reviewerId, status, comment);
             });
 
-            return await GetByIdAsync(id, companyId);
+            var result = await GetByIdAsync(id, companyId);
+            if (result.Data is { } evidence)
+                await NotifyReviewAsync(evidence, approve, comment);
+            return result;
         }
         catch (ApiException ex) { return Result.Failed<Evidence>(ex.ToError()); }
+    }
+
+    /// <summary>Tells the contractor who uploaded the evidence that it was approved or rejected.</summary>
+    private Task NotifyReviewAsync(Evidence evidence, bool approved, string? comment)
+    {
+        var title = evidence.Task?.Title ?? "your task";
+        var data = new Dictionary<string, string>
+        {
+            ["type"] = "evidence_reviewed",
+            ["taskId"] = evidence.Task?.Id.ToString() ?? string.Empty,
+            ["evidenceId"] = evidence.Id.ToString(),
+            ["status"] = approved ? nameof(ReviewStatusTypeEnum.APPROVED) : nameof(ReviewStatusTypeEnum.REJECTED)
+        };
+
+        var message = approved
+            ? new PushMessage("Evidence approved", $"Your evidence for \"{title}\" was approved.", data)
+            : new PushMessage("Evidence rejected", $"{title}: {comment}", data);
+        return _push.NotifyUserAsync(evidence.User.Id, message);
     }
     #endregion
 

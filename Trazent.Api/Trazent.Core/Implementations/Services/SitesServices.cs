@@ -14,11 +14,13 @@ namespace Trazent.Core.Implementations.Services
     {
         private readonly IAppDbContext _dbContext;
         private readonly ICoreUnitRepositories _repositories;
+        private readonly IPushNotifier _push;
 
-        public SitesServices(IAppDbContext dbContext, ICoreUnitRepositories repositories)
+        public SitesServices(IAppDbContext dbContext, ICoreUnitRepositories repositories, IPushNotifier push)
         {
             _dbContext = dbContext;
             _repositories = repositories;
+            _push = push;
         }
 
         private async Task<ISitesRepository> GetRepositoryAsync()
@@ -128,12 +130,26 @@ namespace Trazent.Core.Implementations.Services
             try
             {
                 var repository = await GetRepositoryAsync();
+                // Assigning twice is a no-op in the database; only a new assignment notifies the contractor.
+                var alreadyAssigned = (await repository.GetSiteAssignmentsBySiteAsync(siteId, companyId))
+                    .Any(assignment => assignment.User?.Id == userId);
+
                 Guid assignmentId = Guid.Empty;
                 await _dbContext.ExecuteInTransactionAsync(async () =>
                 {
                     _repositories.SetConnection(_dbContext.Connection, _dbContext.Transaction);
                     assignmentId = await repository.AssignUserToSiteAsync(siteId, userId, assignedById, companyId);
                 });
+
+                if (!alreadyAssigned)
+                {
+                    var site = await (await GetRepositoryAsync()).GetSiteByIdAsync(siteId, companyId);
+                    await _push.NotifyUserAsync(userId, new PushMessage(
+                        "New site assigned",
+                        $"You can now check in and out at {site?.Name ?? "your new site"}.",
+                        new Dictionary<string, string> { ["type"] = "site_assigned", ["siteId"] = siteId.ToString() }));
+                }
+
                 return Result.Success(assignmentId.ToString());
             }
             catch (ApiException ex) { return Result.Failed<string>(ex.ToError()); }

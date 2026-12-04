@@ -16,6 +16,7 @@ namespace Trazent.Core.Implementations.Repositories.Dashboard
             _transaction = transaction;
         }
 
+        #region GetSummaryAsync
         public async Task<DashboardSummary> GetSummaryAsync(Guid companyId, string timeZone)
         {
             if (_connection == null)
@@ -42,5 +43,6 @@ namespace Trazent.Core.Implementations.Repositories.Dashboard
                 ActiveTasks = reader.GetInt32(reader.GetOrdinal("active_tasks"))
             };
         }
+        #endregion
     }
 }

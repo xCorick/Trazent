@@ -141,6 +141,7 @@ Un `clientId` repetido **no es error**: la operación devuelve el registro que y
 | reports     | `attendance(filter: AttendanceReportInput!)` → `[Attendance]`                               | query    | web          | `get_attendances_by_company`                                     |
 | uploads     | `createSignature(input: UploadSignatureInput!)` → `UploadSignature`                         | mutation | móvil        | — (firma con Cloudinary)                                         |
 | devices     | `registerToken(input: RegisterDeviceTokenInput!)` → `Boolean`                               | mutation | móvil        | `register_device_token`                                          |
+| devices     | `unregisterToken(token: String!)` → `Boolean`                                               | mutation | móvil        | `delete_device_token`                                            |
 
 ## Tipos de entrada
 
@@ -261,9 +262,9 @@ input UploadSignatureInput {
   clientId: ID!
 }
 input RegisterDeviceTokenInput {
-  token: String!
+  token: String! # ExponentPushToken[...] o ExpoPushToken[...], máximo 255 caracteres
   platform: PlatformTypeEnum!
-} # pendiente en la API (devices.registerToken)
+}
 ```
 
 ## Tipos de salida
@@ -351,9 +352,22 @@ Variables de entorno de la API: `Cloudinary__CloudName`, `Cloudinary__ApiKey`, `
 ## Notificaciones push (Expo Push Service)
 
 1. Al iniciar sesión, el móvil manda su token de Expo con `devices.registerToken`. El token se guarda en la base de la
-   empresa con la que inició sesión.
-2. Cuando ocurre un evento para el contratista (le asignan una tarea, le revisan una evidencia), la API busca sus
-   tokens (`get_device_tokens_by_user`) y hace `POST https://exp.host/--/api/v2/push/send`. Si Expo falla, la operación
-   que disparó el aviso no se revierte; solo se registra el error.
-3. Una tarea periódica recorre las bases del catálogo, revisa los recibos de Expo y borra los tokens con
-   `DeviceNotRegistered` (`delete_device_token`, `delete_stale_device_tokens`).
+   empresa con la que inició sesión; si ya existía, se reasigna a este usuario.
+2. Antes de `auth.logout`, el móvil llama a `devices.unregisterToken(token)`. Solo borra el token si es del usuario de la
+   sesión y funciona aunque tenga contraseña temporal (D-25). Devuelve `false` si no había nada que borrar.
+3. Después de confirmar la operación, la API busca los tokens del contratista (`get_device_tokens_by_user`) y hace
+   `POST https://exp.host/--/api/v2/push/send` (hasta 100 mensajes por petición, 5 s de espera máxima). Si Expo falla,
+   la operación no se revierte; solo se registra el error en el log.
+4. Si la respuesta de Expo marca un token como `DeviceNotRegistered`, la API lo borra en ese momento
+   (`delete_device_token`).
+
+| Evento                                                  | Título / cuerpo                                                  | `data`                                                                |
+| ------------------------------------------------------- | ---------------------------------------------------------------- | --------------------------------------------------------------------- |
+| `sites.assign` (solo si la asignación es nueva)         | "New site assigned" / "You can now check in and out at {site}."  | `{ type: "site_assigned", siteId }`                                   |
+| `tasks.create`                                          | "New task" / "{task} at {site}."                                 | `{ type: "task_assigned", taskId }`                                   |
+| `tasks.changeStatus` a `COMPLETED` (si no lo estaba ya) | "Task completed" / "{task} was marked as completed."             | `{ type: "task_completed", taskId }`                                  |
+| `evidences.review` con `approve: true`                  | "Evidence approved" / "Your evidence for “{task}” was approved." | `{ type: "evidence_reviewed", taskId, evidenceId, status: APPROVED }` |
+| `evidences.review` con `approve: false`                 | "Evidence rejected" / "{task}: {comment}"                        | `{ type: "evidence_reviewed", taskId, evidenceId, status: REJECTED }` |
+
+Variable de entorno opcional: `Expo__AccessToken`, solo si se activa la seguridad de push en el proyecto de Expo.
+Pendiente: revisar los recibos de Expo (`getReceipts`) y limpiar tokens viejos con `delete_stale_device_tokens`.

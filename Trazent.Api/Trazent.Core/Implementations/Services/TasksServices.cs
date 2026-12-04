@@ -121,6 +121,14 @@ namespace Trazent.Core.Implementations.Services
                 if (current is null)
                     return Failure<Tasks>(ErrorCodes.NotFound, "Task not found.");
 
+                // D-31: a task is completed only with at least one approved evidence.
+                if (status == TaskStatusTypeEnum.COMPLETED)
+                {
+                    var evidences = await repositories.EvidencesRepository.GetEvidencesByTaskAsync(id, companyId);
+                    if (!evidences.Any(e => e.ReviewStatus == ReviewStatusTypeEnum.APPROVED))
+                        return Failure<Tasks>(ErrorCodes.BadUserInput, "The task needs at least one approved evidence.");
+                }
+
                 await _dbContext.ExecuteInTransactionAsync(async () =>
                 {
                     _repositories.SetConnection(_dbContext.Connection, _dbContext.Transaction);

@@ -17,6 +17,7 @@ public sealed class AttendancesServices : IAttendancesServices
     private readonly ICoreUnitRepositories _repositories;
     private readonly IPhotoStorage _photos;
     private readonly TimeZoneInfo _timeZone;
+    private readonly string _timeZoneId;
 
     public AttendancesServices(
         IAppDbContext dbContext,
@@ -27,7 +28,8 @@ public sealed class AttendancesServices : IAttendancesServices
         _dbContext = dbContext;
         _repositories = repositories;
         _photos = photos;
-        _timeZone = TimeZoneInfo.FindSystemTimeZoneById(settings.Value.TimeZone);
+        _timeZoneId = settings.Value.TimeZone;
+        _timeZone = TimeZoneInfo.FindSystemTimeZoneById(_timeZoneId);
     }
 
     private async Task<ICoreUnitRepositories> GetRepositoriesAsync()
@@ -40,7 +42,8 @@ public sealed class AttendancesServices : IAttendancesServices
     #region RegisterAttendanceAsync
     /// <summary>
     /// Registers a check-in/out. Idempotent by clientId: a retry returns the record already stored.
-    /// The database enforces D-15 (only sites assigned to the contractor) and computes the geofence.
+    /// The database enforces D-15 (only sites assigned to the contractor), D-33 (one open check-in at a time,
+    /// per local day in the configured time zone) and computes the geofence.
     /// </summary>
     public async Task<IResult<Attendance>> RegisterAttendanceAsync(Attendance attendance, Guid companyId)
     {
@@ -62,7 +65,7 @@ public sealed class AttendancesServices : IAttendancesServices
             await _dbContext.ExecuteInTransactionAsync(async () =>
             {
                 _repositories.SetConnection(_dbContext.Connection, _dbContext.Transaction);
-                id = await _repositories.AttendancesRepository.RegisterAttendanceAsync(attendance);
+                id = await _repositories.AttendancesRepository.RegisterAttendanceAsync(attendance, _timeZoneId);
             });
 
             return await GetByIdAsync(id, companyId, attendance.User.Id);
@@ -75,6 +78,12 @@ public sealed class AttendancesServices : IAttendancesServices
                 "SITE_NOT_FOUND" => Failure<Attendance>(ErrorCodes.NotFound, "Site not found."),
                 "SITE_INACTIVE" => Failure<Attendance>(ErrorCodes.BadUserInput, "Site is inactive."),
                 "USER_NOT_ALLOWED" => Failure<Attendance>(ErrorCodes.Forbidden, "Only active contractors can register attendance."),
+                // The database sends the name of the site with the open check-in as the HINT.
+                "CHECK_IN_ALREADY_OPEN" => Failure<Attendance>(ErrorCodes.Conflict,
+                    string.IsNullOrWhiteSpace(ex.Hint)
+                        ? "Check out of your current site before checking in again."
+                        : $"Check out of {ex.Hint} before checking in again."),
+                "NO_OPEN_CHECK_IN" => Failure<Attendance>(ErrorCodes.BadUserInput, "There is no open check-in at this site."),
                 _ => throw ex
             };
         }

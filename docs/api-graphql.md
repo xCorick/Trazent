@@ -94,14 +94,15 @@ Un `clientId` repetido **no es error**: la operación devuelve el registro que y
 
 ## Reglas de negocio que la API debe respetar
 
-| Regla                                                                                                                                                                                                              | Decisión   | Respuesta si no se cumple |
-| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------- | ------------------------- |
-| El contratista solo registra asistencia en sitios a los que está asignado                                                                                                                                          | D-15       | `FORBIDDEN`               |
-| Un rechazo de evidencia o de asistencia exige comentario                                                                                                                                                           | —          | `BAD_USER_INPUT`          |
-| Una tarea completada se puede reabrir; al reabrir se limpia `completedAt`                                                                                                                                          | D-16       | —                         |
-| Un usuario con contraseña temporal debe cambiarla antes de usar el sistema: `auth.login` devuelve `mustChangePassword: true` y las demás operaciones responden `FORBIDDEN` hasta que llame a `auth.changePassword` | D-17, D-25 | `FORBIDDEN`               |
-| El correo es único dentro de la empresa                                                                                                                                                                            | D-18       | `CONFLICT`                |
-| En el dashboard, `requiresReview` cuenta solo asistencias con `requires_review` sin revisar; `pendingAttendances` cuenta todas las pendientes                                                                      | D-14, D-27 | —                         |
+| Regla                                                                                                                                                                                                              | Decisión   | Respuesta si no se cumple                       |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------- | ----------------------------------------------- |
+| El contratista solo registra asistencia en sitios a los que está asignado                                                                                                                                          | D-15       | `FORBIDDEN`                                     |
+| Una sola entrada abierta a la vez: no se registra entrada con otra entrada abierta del mismo día (en cualquier sitio), ni salida sin una entrada abierta en ese sitio. El orden se toma por `capturedAtDevice`     | D-33       | `CONFLICT` (entrada), `BAD_USER_INPUT` (salida) |
+| Un rechazo de evidencia o de asistencia exige comentario                                                                                                                                                           | —          | `BAD_USER_INPUT`                                |
+| Una tarea completada se puede reabrir; al reabrir se limpia `completedAt`                                                                                                                                          | D-16       | —                                               |
+| Un usuario con contraseña temporal debe cambiarla antes de usar el sistema: `auth.login` devuelve `mustChangePassword: true` y las demás operaciones responden `FORBIDDEN` hasta que llame a `auth.changePassword` | D-17, D-25 | `FORBIDDEN`                                     |
+| El correo es único dentro de la empresa                                                                                                                                                                            | D-18       | `CONFLICT`                                      |
+| En el dashboard, `requiresReview` cuenta solo asistencias con `requires_review` sin revisar; `pendingAttendances` cuenta todas las pendientes                                                                      | D-14, D-27 | —                                               |
 
 ## Operaciones
 

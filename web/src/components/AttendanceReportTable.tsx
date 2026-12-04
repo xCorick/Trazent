@@ -4,7 +4,7 @@ import type { TableColumnsType } from 'antd';
 import dayjs from 'dayjs';
 import { GeofenceTag, StatusTag } from '@/atoms';
 import { EmptyState } from '@/molecules';
-import { AttendanceType, ReviewDecision, SyncStatus } from '@/types';
+import { AttendanceType, ReviewStatus, SyncStatus } from '@/types';
 import type { Attendance } from '@/types';
 import { formatDistance } from '@/utils/format';
 
@@ -62,12 +62,10 @@ const columns: TableColumnsType<Attendance> = [
     key: 'review',
     width: 130,
     render: (_, row) =>
-      row.review ? (
-        row.review.decision === ReviewDecision.Accepted ? (
-          <StatusTag tone="blue">Aceptada</StatusTag>
-        ) : (
-          <StatusTag tone="red">Rechazada</StatusTag>
-        )
+      row.reviewStatus === ReviewStatus.Approved ? (
+        <StatusTag tone="blue">Aceptada</StatusTag>
+      ) : row.reviewStatus === ReviewStatus.Rejected ? (
+        <StatusTag tone="red">Rechazada</StatusTag>
       ) : row.requiresReview ? (
         <StatusTag tone="orange">Por revisar</StatusTag>
       ) : (

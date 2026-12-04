@@ -1,58 +1,54 @@
 /**
- * Modelos del dominio. Los enums usan los mismos valores (smallint) que la base
- * de datos, para que la API real pueda devolverlos tal cual.
+ * Modelos del dominio, con la misma forma que devuelve la API GraphQL.
+ * Todos los enums llegan como texto (enums de GraphQL: `ADMIN`, `IN_PROGRESS`…), con el nombre que
+ * tienen en la API (D-29). En la base de datos siguen guardándose como número (smallint).
  */
 
 export enum Role {
-  Admin = 0,
-  Supervisor = 1,
-  Contractor = 2,
+  Admin = 'ADMIN',
+  Supervisor = 'SUPERVISOR',
+  Contractor = 'CONTRACTOR',
 }
 
 export enum UserStatus {
-  Active = 0,
-  Inactive = 1,
-  Suspended = 2,
+  Active = 'ACTIVE',
+  Inactive = 'INACTIVE',
+  Suspended = 'SUSPENDED',
 }
 
 export enum AttendanceType {
-  CheckIn = 0,
-  CheckOut = 1,
+  CheckIn = 'CHECK_IN',
+  CheckOut = 'CHECK_OUT',
 }
 
 export enum GeofenceStatus {
-  Inside = 0,
-  Outside = 1,
-  Unknown = 2,
+  Inside = 'INSIDE',
+  Outside = 'OUTSIDE',
+  Unknown = 'UNKNOWN',
 }
 
 export enum SyncStatus {
-  Online = 0,
-  SyncedFromOffline = 1,
+  Online = 'ONLINE',
+  SyncedFromOffline = 'SYNCED_FROM_OFFLINE',
 }
 
 export enum TaskStatus {
-  Pending = 0,
-  InProgress = 1,
-  Completed = 2,
-  Cancelled = 3,
+  Pending = 'PENDING',
+  InProgress = 'IN_PROGRESS',
+  Completed = 'COMPLETED',
+  Cancelled = 'CANCELLED',
 }
 
 export enum ReviewStatus {
-  Pending = 0,
-  Approved = 1,
-  Rejected = 2,
-}
-
-export enum ReviewDecision {
-  Accepted = 0,
-  Rejected = 1,
+  Pending = 'PENDING',
+  Approved = 'APPROVED',
+  Rejected = 'REJECTED',
 }
 
 export enum VerificationMethod {
-  AppEvidence = 0,
-  InPerson = 1,
-  Other = 2,
+  AppEvidence = 'APP_EVIDENCE',
+  InPerson = 'IN_PERSON',
+  Other = 'OTHER',
 }
 
 export interface User {
@@ -75,14 +71,24 @@ export interface Site {
   longitude: number;
   radiusMeters: number;
   isActive: boolean;
+  /** Contratistas asignados al sitio (la API lo calcula; los datos simulados no siempre lo traen). */
+  assignedContractors?: number;
 }
 
-export interface AttendanceReview {
-  decision: ReviewDecision;
-  verificationMethod: VerificationMethod;
-  comment?: string;
-  reviewerName: string;
-  reviewedAt: string;
+/**
+ * Asignación de un contratista a un sitio (D-15): solo en los sitios asignados puede checar entrada
+ * y salida desde la app móvil. Es independiente de las tareas.
+ */
+export interface SiteAssignment {
+  id: string;
+  siteId: string;
+  userId: string;
+  fullName: string;
+  email: string;
+  userStatus: UserStatus;
+  assignedById: string;
+  assignedByName: string;
+  assignedAt: string;
 }
 
 export interface Attendance {
@@ -104,7 +110,12 @@ export interface Attendance {
   geofenceStatus: GeofenceStatus;
   syncStatus: SyncStatus;
   requiresReview: boolean;
-  review?: AttendanceReview;
+  /** Revisión plana (D-20): 0 pendiente, 1 aceptada, 2 rechazada. */
+  reviewStatus: ReviewStatus;
+  verificationMethod?: VerificationMethod;
+  reviewerName?: string;
+  reviewerComment?: string;
+  reviewedAt?: string;
 }
 
 export interface Task {
@@ -119,7 +130,12 @@ export interface Task {
   dueAt?: string;
   status: TaskStatus;
   createdAt: string;
+  /** Fecha en que se marcó como completada; vacía si no lo está. */
+  completedAt?: string;
   evidenceCount: number;
+  pendingEvidences: number;
+  approvedEvidences: number;
+  rejectedEvidences: number;
 }
 
 export interface Evidence {
@@ -142,7 +158,10 @@ export interface Evidence {
 export interface DashboardSummary {
   attendancesToday: number;
   insideGeofence: number;
+  /** Asistencias dudosas sin revisar (requires_review). */
   requiresReview: number;
+  /** Todas las asistencias pendientes de revisión (D-27). */
+  pendingAttendances: number;
   pendingEvidences: number;
   activeTasks: number;
 }

@@ -1,10 +1,11 @@
 import dayjs from 'dayjs';
 import { ApiError } from '@/services/apiError';
-import { GeofenceStatus, ReviewStatus, Role, SyncStatus, TaskStatus, UserStatus } from '@/types';
+import { GeofenceStatus, ReviewStatus, Role, TaskStatus, UserStatus } from '@/types';
 import type {
   Attendance,
   AttendanceReportQuery,
-  CheckInRequest,
+  ChangePasswordRequest,
+  ChangeTaskStatusRequest,
   CreateTaskRequest,
   CreateUserRequest,
   CreateUserResponse,
@@ -13,19 +14,20 @@ import type {
   EvidenceQuery,
   LoginRequest,
   LoginResponse,
+  ReviewAttendanceRequest,
   ReviewEvidenceRequest,
   SaveSiteRequest,
   Site,
+  SiteAssignment,
+  SiteAssignmentRequest,
   Task,
   TaskQuery,
   UpdateSiteRequest,
   UpdateUserRequest,
-  UploadEvidenceRequest,
   User,
 } from '@/types';
-import { distanceMeters } from '@/utils/geo';
-import { attendances, evidences, sites, tasks, users } from './db';
-import type { MockUser } from './db';
+import { MOCK_COMPANY_CODE, attendances, evidences, sites, tasks, users } from './db';
+import type { MockTask, MockUser } from './db';
 
 /**
  * API simulada: misma forma que los servicios reales, con una pequeña espera
@@ -36,10 +38,16 @@ const SESSION_KEY = 'trazent.mock.userId';
 const delay = (ms = 350) => new Promise((resolve) => setTimeout(resolve, ms));
 const clone = <T>(value: T): T => structuredClone(value);
 function toUser(mockUser: MockUser): User {
-  const { password, ...user } = mockUser;
+  const { password, mustChangePassword, ...user } = mockUser;
   void password; // La contraseña nunca sale de la "base de datos".
+  void mustChangePassword;
   return user;
 }
+
+/** Asignaciones de contratistas a sitios (en memoria, como el resto de los datos simulados). */
+const siteAssignments: SiteAssignment[] = [];
+
+const ROLE_ORDER: Record<Role, number> = { [Role.Admin]: 0, [Role.Supervisor]: 1, [Role.Contractor]: 2 };
 
 function readSessionUserId(): string | null {
   try {
@@ -87,16 +95,29 @@ function assertSite({ latitude, longitude, radiusMeters }: Partial<SaveSiteReque
 
 const temporaryPassword = () => `Tz-${Math.random().toString(36).slice(2, 8)}`;
 
-function findTask(id: string): Task {
+function findTask(id: string): MockTask {
   const task = tasks.find((t) => t.id === id);
   if (!task) throw new ApiError('La tarea no existe.', 404);
   return task;
 }
 
+/** Agrega los conteos de evidencias por estado, como los calcula la API. */
+function withCounts(task: MockTask): Task {
+  const own = evidences.filter((e) => e.taskId === task.id);
+  const count = (status: ReviewStatus) => own.filter((e) => e.reviewStatus === status).length;
+  return clone({
+    ...task,
+    pendingEvidences: count(ReviewStatus.Pending),
+    approvedEvidences: count(ReviewStatus.Approved),
+    rejectedEvidences: count(ReviewStatus.Rejected),
+  });
+}
+
 export const mockApi = {
   auth: {
-    async login({ email, password }: LoginRequest): Promise<LoginResponse> {
+    async login({ companyCode, email, password }: LoginRequest): Promise<LoginResponse> {
       await delay(600);
+      if (companyCode !== MOCK_COMPANY_CODE) throw new ApiError('Empresa no encontrada.', 404, 'NOT_FOUND');
       const user = users.find((u) => u.email.toLowerCase() === email.trim().toLowerCase());
       if (!user || user.password !== password) {
         throw new ApiError('Correo o contraseña incorrectos.', 401);
@@ -106,7 +127,20 @@ export const mockApi = {
       }
       currentUserId = user.id;
       writeSessionUserId(user.id);
-      return { accessToken: `mock-access-${user.id}`, refreshToken: `mock-refresh-${user.id}`, user: toUser(user) };
+      return {
+        accessToken: `mock-access-${user.id}`,
+        refreshToken: `mock-refresh-${user.id}`,
+        mustChangePassword: Boolean(user.mustChangePassword),
+        user: toUser(user),
+      };
+    },
+    async changePassword({ current, new: next }: ChangePasswordRequest): Promise<void> {
+      await delay(500);
+      const user = currentUser();
+      if (user.password !== current) throw new ApiError('La contraseña actual no es correcta.', 422, 'BAD_USER_INPUT');
+      if (next.length < 8) throw new ApiError('La contraseña nueva debe tener al menos 8 caracteres.', 422);
+      user.password = next;
+      user.mustChangePassword = false;
     },
     async logout(): Promise<void> {
       await delay(150);
@@ -133,20 +167,15 @@ export const mockApi = {
   tasks: {
     async list(query: TaskQuery = {}): Promise<Task[]> {
       await delay();
-      return clone(
-        tasks
-          .filter((t) => query.status === undefined || t.status === query.status)
-          .filter((t) => !query.assignedToId || t.assignedToId === query.assignedToId)
-          .sort((a, b) => dayjs(b.createdAt).valueOf() - dayjs(a.createdAt).valueOf()),
-      );
-    },
-    async mine(): Promise<Task[]> {
-      const user = currentUser();
-      return mockApi.tasks.list({ assignedToId: user.id });
+      return tasks
+        .filter((t) => query.status === undefined || t.status === query.status)
+        .filter((t) => !query.assignedToId || t.assignedToId === query.assignedToId)
+        .sort((a, b) => dayjs(b.createdAt).valueOf() - dayjs(a.createdAt).valueOf())
+        .map(withCounts);
     },
     async get(id: string): Promise<Task> {
       await delay();
-      return clone(findTask(id));
+      return withCounts(findTask(id));
     },
     async create(request: CreateTaskRequest): Promise<Task> {
       await delay(500);
@@ -154,7 +183,7 @@ export const mockApi = {
       const site = sites.find((s) => s.id === request.siteId);
       const assignee = users.find((u) => u.id === request.assignedToId);
       if (!site || !assignee) throw new ApiError('Sitio o contratista no válido.', 400);
-      const task: Task = {
+      const task: MockTask = {
         id: `t-${Date.now()}`,
         siteId: site.id,
         siteName: site.name,
@@ -169,7 +198,14 @@ export const mockApi = {
         evidenceCount: 0,
       };
       tasks.unshift(task);
-      return clone(task);
+      return withCounts(task);
+    },
+    async changeStatus({ taskId, status }: ChangeTaskStatusRequest): Promise<Task> {
+      await delay(400);
+      const task = findTask(taskId);
+      task.status = status;
+      task.completedAt = status === TaskStatus.Completed ? new Date().toISOString() : undefined;
+      return withCounts(task);
     },
   },
 
@@ -182,30 +218,6 @@ export const mockApi = {
           .filter((e) => !query.taskId || e.taskId === query.taskId)
           .sort((a, b) => dayjs(b.uploadedAt).valueOf() - dayjs(a.uploadedAt).valueOf()),
       );
-    },
-    async upload(request: UploadEvidenceRequest): Promise<Evidence> {
-      await delay(700);
-      const user = currentUser();
-      const existing = evidences.find((e) => e.clientId === request.clientId);
-      if (existing) return clone(existing); // Reintento: el servidor no duplica.
-      const task = findTask(request.taskId);
-      const evidence: Evidence = {
-        id: `e-${Date.now()}`,
-        clientId: request.clientId,
-        taskId: task.id,
-        taskTitle: task.title,
-        userId: user.id,
-        userName: user.fullName,
-        fileUrl: request.fileDataUrl,
-        comment: request.comment?.trim() || undefined,
-        capturedAtDevice: request.capturedAtDevice,
-        uploadedAt: new Date().toISOString(),
-        reviewStatus: ReviewStatus.Pending,
-      };
-      evidences.unshift(evidence);
-      task.evidenceCount += 1;
-      if (task.status === TaskStatus.Pending) task.status = TaskStatus.InProgress;
-      return clone(evidence);
     },
     async review({ evidenceId, approve, comment }: ReviewEvidenceRequest): Promise<Evidence> {
       await delay(500);
@@ -224,6 +236,19 @@ export const mockApi = {
   },
 
   attendances: {
+    async review({ attendanceId, accept, verificationMethod, comment }: ReviewAttendanceRequest): Promise<Attendance> {
+      await delay(500);
+      const reviewer = currentUser();
+      const attendance = attendances.find((a) => a.id === attendanceId);
+      if (!attendance) throw new ApiError('La asistencia no existe.', 404);
+      if (!accept && !comment?.trim()) throw new ApiError('Un rechazo debe incluir el motivo.', 400);
+      attendance.reviewStatus = accept ? ReviewStatus.Approved : ReviewStatus.Rejected;
+      attendance.verificationMethod = verificationMethod;
+      attendance.reviewerName = reviewer.fullName;
+      attendance.reviewerComment = comment?.trim() || undefined;
+      attendance.reviewedAt = new Date().toISOString();
+      return clone(attendance);
+    },
     async today(): Promise<Attendance[]> {
       await delay();
       return clone(
@@ -232,61 +257,15 @@ export const mockApi = {
           .sort((a, b) => dayjs(b.receivedAtServer).valueOf() - dayjs(a.receivedAtServer).valueOf()),
       );
     },
-    async mine(): Promise<Attendance[]> {
-      await delay();
-      const user = currentUser();
-      return clone(
-        attendances
-          .filter((a) => a.userId === user.id)
-          .sort((a, b) => dayjs(b.receivedAtServer).valueOf() - dayjs(a.receivedAtServer).valueOf()),
-      );
-    },
-    async checkIn(request: CheckInRequest): Promise<Attendance> {
-      await delay(800);
-      const user = currentUser();
-      const existing = attendances.find((a) => a.clientId === request.clientId);
-      if (existing) return clone(existing);
-      const site = sites.find((s) => s.id === request.siteId);
-      if (!site) throw new ApiError('El sitio no existe.', 400);
-
-      const distance = distanceMeters(site, request);
-      const unreliable = request.accuracyMeters !== undefined && request.accuracyMeters > site.radiusMeters;
-      const geofenceStatus = unreliable
-        ? GeofenceStatus.Unknown
-        : distance <= site.radiusMeters
-          ? GeofenceStatus.Inside
-          : GeofenceStatus.Outside;
-
-      const attendance: Attendance = {
-        id: `a-${Date.now()}`,
-        clientId: request.clientId,
-        userId: user.id,
-        userName: user.fullName,
-        siteId: site.id,
-        siteName: site.name,
-        type: request.type,
-        capturedAtDevice: request.capturedAtDevice,
-        receivedAtServer: new Date().toISOString(),
-        latitude: request.latitude,
-        longitude: request.longitude,
-        accuracyMeters: request.accuracyMeters,
-        distanceMeters: Math.round(distance),
-        isMocked: request.isMocked,
-        photoUrl: request.photoDataUrl,
-        geofenceStatus,
-        syncStatus: request.capturedOffline ? SyncStatus.SyncedFromOffline : SyncStatus.Online,
-        requiresReview: geofenceStatus !== GeofenceStatus.Inside || request.isMocked,
-      };
-      attendances.unshift(attendance);
-      return clone(attendance);
-    },
   },
 
   users: {
     async list(): Promise<User[]> {
       await delay();
       requireAdmin();
-      return users.map(toUser).sort((a, b) => a.role - b.role || a.fullName.localeCompare(b.fullName));
+      return users
+        .map(toUser)
+        .sort((a, b) => ROLE_ORDER[a.role] - ROLE_ORDER[b.role] || a.fullName.localeCompare(b.fullName));
     },
     async create(request: CreateUserRequest): Promise<CreateUserResponse> {
       await delay(500);
@@ -303,6 +282,7 @@ export const mockApi = {
         phoneNumber: request.phoneNumber?.trim() || undefined,
         specialty: request.role === Role.Contractor ? request.specialty?.trim() || undefined : undefined,
         password,
+        mustChangePassword: true,
       };
       users.push(user);
       return { user: toUser(user), temporaryPassword: password };
@@ -330,7 +310,43 @@ export const mockApi = {
     async list(): Promise<Site[]> {
       await delay();
       requireAdmin();
-      return clone([...sites].sort((a, b) => Number(b.isActive) - Number(a.isActive) || a.name.localeCompare(b.name)));
+      return clone(
+        [...sites]
+          .sort((a, b) => Number(b.isActive) - Number(a.isActive) || a.name.localeCompare(b.name))
+          .map((site) => ({
+            ...site,
+            assignedContractors: siteAssignments.filter((a) => a.siteId === site.id).length,
+          })),
+      );
+    },
+    async assignments(siteId: string): Promise<SiteAssignment[]> {
+      await delay();
+      requireAdmin();
+      return clone(siteAssignments.filter((a) => a.siteId === siteId));
+    },
+    async assign({ siteId, userId }: SiteAssignmentRequest): Promise<void> {
+      await delay(400);
+      const admin = requireAdmin();
+      const user = users.find((u) => u.id === userId && u.role === Role.Contractor);
+      if (!sites.some((s) => s.id === siteId) || !user) throw new ApiError('Sitio o contratista no válido.', 400);
+      if (siteAssignments.some((a) => a.siteId === siteId && a.userId === userId)) return;
+      siteAssignments.push({
+        id: `sa-${Date.now()}`,
+        siteId,
+        userId,
+        fullName: user.fullName,
+        email: user.email,
+        userStatus: user.status,
+        assignedById: admin.id,
+        assignedByName: admin.fullName,
+        assignedAt: new Date().toISOString(),
+      });
+    },
+    async unassign({ siteId, userId }: SiteAssignmentRequest): Promise<void> {
+      await delay(300);
+      requireAdmin();
+      const index = siteAssignments.findIndex((a) => a.siteId === siteId && a.userId === userId);
+      if (index >= 0) siteAssignments.splice(index, 1);
     },
     async create(request: SaveSiteRequest): Promise<Site> {
       await delay(500);
@@ -387,7 +403,8 @@ export const mockApi = {
       return {
         attendancesToday: todays.length,
         insideGeofence: todays.filter((a) => a.geofenceStatus === GeofenceStatus.Inside).length,
-        requiresReview: todays.filter((a) => a.requiresReview && !a.review).length,
+        requiresReview: todays.filter((a) => a.requiresReview && a.reviewStatus === ReviewStatus.Pending).length,
+        pendingAttendances: todays.filter((a) => a.reviewStatus === ReviewStatus.Pending).length,
         pendingEvidences: evidences.filter((e) => e.reviewStatus === ReviewStatus.Pending).length,
         activeTasks: tasks.filter((t) => t.status === TaskStatus.Pending || t.status === TaskStatus.InProgress).length,
       };

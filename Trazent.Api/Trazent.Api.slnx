@@ -4,4 +4,8 @@
   <Project Path="Trazent.Core/Trazent.Core.csproj" />
   <Project Path="Trazent.DataAccess/Trazent.DataAccess.csproj" />
   <Project Path="Trazent.Infraestructure/Trazent.Infraestructure.csproj" />
+  <Folder Name="/tests/">
+    <Project Path="Trazent.Tests.Unit/Trazent.Tests.Unit.csproj" />
+    <Project Path="Trazent.Tests.Integration/Trazent.Tests.Integration.csproj" />
+  </Folder>
 </Solution>

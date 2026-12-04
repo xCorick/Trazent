@@ -1,27 +1,30 @@
 import { PlusOutlined } from '@ant-design/icons';
 import { App, Button, Card, Segmented } from 'antd';
 import { useMemo, useState } from 'react';
-import { TaskFormModal, TaskTable } from '@/components';
+import { QueuedTasksList, TaskFormModal, TaskTable } from '@/components';
 import { useContractors, useSites } from '@/features/catalogs';
+import { useOfflineSync } from '@/features/offline';
 import { useCreateTask, useTasks } from '@/features/tasks';
 import { PageHeader } from '@/molecules';
 import { errorMessage } from '@/services/apiError';
 import { TaskStatus } from '@/types';
 import type { CreateTaskRequest } from '@/types';
 
-type Filter = 'all' | 'pending' | 'progress' | 'done';
+type Filter = 'all' | 'pending' | 'progress' | 'done' | 'cancelled';
 
 const filterOptions: { label: string; value: Filter }[] = [
   { label: 'Todas', value: 'all' },
   { label: 'Pendientes', value: 'pending' },
   { label: 'En progreso', value: 'progress' },
   { label: 'Completadas', value: 'done' },
+  { label: 'Canceladas', value: 'cancelled' },
 ];
 
 const statusByFilter: Record<Exclude<Filter, 'all'>, TaskStatus> = {
   pending: TaskStatus.Pending,
   progress: TaskStatus.InProgress,
   done: TaskStatus.Completed,
+  cancelled: TaskStatus.Cancelled,
 };
 
 export function TasksView() {
@@ -32,6 +35,7 @@ export function TasksView() {
   const sites = useSites();
   const contractors = useContractors();
   const createTask = useCreateTask();
+  const { sync } = useOfflineSync();
 
   const visibleTasks = useMemo(() => {
     const all = tasks.data ?? [];
@@ -40,8 +44,16 @@ export function TasksView() {
 
   const handleCreate = async (request: CreateTaskRequest) => {
     try {
-      const task = await createTask.mutateAsync(request);
-      message.success(`Tarea asignada a ${task.assignedToName}.`);
+      const summary = {
+        assignedToName: contractors.data?.find((c) => c.id === request.assignedToId)?.fullName,
+        siteName: sites.data?.find((s) => s.id === request.siteId)?.name,
+      };
+      const result = await createTask.mutateAsync({ request, summary });
+      if (result.queued) {
+        message.warning('Sin conexión: la tarea se guardó en este equipo y se enviará al recuperar la conexión.');
+      } else {
+        message.success(`Tarea asignada a ${result.task.assignedToName}.`);
+      }
       setModalOpen(false);
       return true;
     } catch (err) {
@@ -54,13 +66,15 @@ export function TasksView() {
     <div className="tz-page">
       <PageHeader
         title="Tareas"
-        subtitle="Asigna actividades a los contratistas y da seguimiento a sus evidencias."
+        subtitle="Asigna actividades, revisa sus evidencias y marca como completadas las que ya se verificaron."
         extra={
           <Button type="primary" icon={<PlusOutlined />} onClick={() => setModalOpen(true)}>
             Asignar tarea
           </Button>
         }
       />
+
+      <QueuedTasksList onSync={() => void sync()} />
 
       <Card className="tz-card">
         <div className="tz-toolbar">

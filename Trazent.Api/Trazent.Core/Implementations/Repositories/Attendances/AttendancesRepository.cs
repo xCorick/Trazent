@@ -83,14 +83,15 @@ namespace Trazent.Core.Implementations.Repositories.Attendances
 
         #region ReviewAttendanceAsync
         public async Task ReviewAttendanceAsync(
-            Guid id, Guid companyId, Guid reviewerId, ReviewStatusTypeEnum status, short verificationMethod, string? comment)
+            Guid id, Guid companyId, Guid reviewerId, ReviewStatusTypeEnum status,
+            VerificationMethodTypeEnum verificationMethod, string? comment)
         {
             await using var command = CreateCommand("review_attendance");
             command.Parameters.AddWithValue("p_id", id);
             command.Parameters.AddWithValue("p_company_id", companyId);
             command.Parameters.AddWithValue("p_reviewer_id", reviewerId);
             command.Parameters.AddWithValue("p_review_status", (short)status);
-            command.Parameters.AddWithValue("p_verification_method", verificationMethod);
+            command.Parameters.AddWithValue("p_verification_method", (short)verificationMethod);
             command.Parameters.AddWithValue("p_comment", (object?)comment ?? DBNull.Value);
             await using var reader = await command.ExecuteReaderAsync();
             while (await reader.ReadAsync()) { }
@@ -163,7 +164,7 @@ namespace Trazent.Core.Implementations.Repositories.Attendances
                     StatusSync = (SyncStatusTypeEnum)Get<short>("sync_status"),
                     RequiresReview = Get<bool>("requires_review"),
                     ReviewStatus = (ReviewStatusTypeEnum)Get<short>("review_status"),
-                    VerificationMethod = Get<short?>("verification_method"),
+                    VerificationMethod = (VerificationMethodTypeEnum?)Get<short?>("verification_method"),
                     ReviewerId = Get<Guid?>("reviewer_id"),
                     ReviewerName = Get<string>("reviewer_full_name"),
                     ReviewerComment = Get<string>("reviewer_comment"),

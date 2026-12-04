@@ -42,6 +42,8 @@ export function useCheckIn() {
         const attendance = await attendanceService.checkIn({ ...draft, capturedOffline: false });
         return { queued: false, attendance };
       } catch (error) {
+        // Se ve en la terminal de Metro: explica por qué el registro quedó en cola.
+        console.warn('[asistencia] No se pudo enviar el registro:', error);
         if (isRetryable(error)) return enqueue(draft);
         throw error;
       }

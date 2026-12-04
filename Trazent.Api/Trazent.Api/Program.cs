@@ -6,6 +6,7 @@ using Microsoft.IdentityModel.Tokens;
 using Trazent.Api.DataAccess;
 using Trazent.Api.GraphQL.Mapping;
 using Trazent.Api.Middleware;
+using Trazent.Api.Observability;
 using Trazent.Core.Infraestructure.Services;
 using Trazent.Core;
 using AutoMapper;
@@ -15,6 +16,9 @@ System.AppContext.SetSwitch(
     true);
 
 var builder = WebApplication.CreateBuilder(args);
+
+// Monitoreo: métricas, registros y trazas con OpenTelemetry + health checks (ver Observability/).
+builder.AddTrazentObservability();
 
 var authSettings = builder.Configuration.GetSection("Auth").Get<AuthSettings>()
     ?? new AuthSettings();
@@ -82,7 +86,7 @@ builder.Services.AddOpenApi();
 
 // Add GraphQL
 builder.Services
-    .AddGraphQL();
+    .AddGraphQL(option => option.AddAssembly(typeof(Program).Assembly));
 
 var app = builder.Build();
 
@@ -114,4 +118,9 @@ app.UseGraphQL();
 
 app.MapControllers();
 
+app.MapTrazentHealthChecks();
+
 app.Run();
+
+// Permite que el proyecto Trazent.Tests.Integration use WebApplicationFactory<Program>.
+public partial class Program;

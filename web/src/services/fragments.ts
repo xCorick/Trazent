@@ -1,4 +1,4 @@
-import { gql } from './graphql';
+import { gql } from './gql';
 
 /** Campos que el panel pide de cada tipo. Coinciden con src/types/domain.ts. */
 
@@ -24,6 +24,7 @@ export const SITE_FIELDS = gql`
     longitude
     radiusMeters
     isActive
+    assignedContractors
   }
 `;
 
@@ -40,7 +41,11 @@ export const TASK_FIELDS = gql`
     dueAt
     status
     createdAt
+    completedAt
     evidenceCount
+    pendingEvidences
+    approvedEvidences
+    rejectedEvidences
   }
 `;
 
@@ -83,13 +88,11 @@ export const ATTENDANCE_FIELDS = gql`
     geofenceStatus
     syncStatus
     requiresReview
-    review {
-      decision
-      verificationMethod
-      comment
-      reviewerName
-      reviewedAt
-    }
+    reviewStatus
+    verificationMethod
+    reviewerName
+    reviewerComment
+    reviewedAt
   }
 `;
 
@@ -98,6 +101,7 @@ export const DASHBOARD_FIELDS = gql`
     attendancesToday
     insideGeofence
     requiresReview
+    pendingAttendances
     pendingEvidences
     activeTasks
   }

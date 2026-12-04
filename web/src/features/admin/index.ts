@@ -1,1 +1,11 @@
-export { useAllSites, useCreateSite, useCreateUser, useUpdateSite, useUpdateUser, useUsers } from './hooks';
+export {
+  useAllSites,
+  useAssignSite,
+  useCreateSite,
+  useCreateUser,
+  useSiteAssignments,
+  useUnassignSite,
+  useUpdateSite,
+  useUpdateUser,
+  useUsers,
+} from './hooks';

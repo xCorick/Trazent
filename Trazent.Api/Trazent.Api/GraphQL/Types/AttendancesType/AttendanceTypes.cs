@@ -1,5 +1,6 @@
 using System.ComponentModel.DataAnnotations;
 using GraphQL.AspNet.Attributes;
+using Trazent.Infraestructure.Common.Enums;
 
 namespace Trazent.Api.GraphQL.Types.AttendancesType;
 
@@ -12,7 +13,7 @@ public sealed class AttendanceType
     public string UserName { get; set; } = string.Empty;
     public Guid SiteId { get; set; }
     public string SiteName { get; set; } = string.Empty;
-    public int Type { get; set; }
+    public AttendanceTypeEnum Type { get; set; }
     public DateTime CapturedAtDevice { get; set; }
     public DateTime ReceivedAtServer { get; set; }
     public double Latitude { get; set; }
@@ -21,11 +22,11 @@ public sealed class AttendanceType
     public double DistanceMeters { get; set; }
     public bool IsMocked { get; set; }
     public string? PhotoUrl { get; set; }
-    public int GeofenceStatus { get; set; }
-    public int SyncStatus { get; set; }
+    public GeofenceStatusType GeofenceStatus { get; set; }
+    public SyncStatusTypeEnum SyncStatus { get; set; }
     public bool RequiresReview { get; set; }
-    public int ReviewStatus { get; set; }
-    public int? VerificationMethod { get; set; }
+    public ReviewStatusTypeEnum ReviewStatus { get; set; }
+    public VerificationMethodTypeEnum? VerificationMethod { get; set; }
     public string? ReviewerName { get; set; }
     public string? ReviewerComment { get; set; }
     public DateTime? ReviewedAt { get; set; }
@@ -41,8 +42,7 @@ public sealed class RegisterAttendanceInput
     [Required]
     public Guid SiteId { get; set; }
 
-    /// <summary>0 check-in, 1 check-out.</summary>
-    public int Type { get; set; }
+    public AttendanceTypeEnum Type { get; set; }
 
     /// <summary>Device time in ISO 8601 with time zone.</summary>
     [Required]
@@ -69,8 +69,7 @@ public sealed class ReviewAttendanceInput
 
     public bool Accept { get; set; }
 
-    /// <summary>0 app evidence, 1 in person, 2 other.</summary>
-    public int VerificationMethod { get; set; }
+    public VerificationMethodTypeEnum VerificationMethod { get; set; }
 
     /// <summary>Required when rejecting.</summary>
     public string? Comment { get; set; }

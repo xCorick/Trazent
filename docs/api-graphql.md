@@ -19,9 +19,8 @@ Si algún nombre cambia en la API, solo se ajusta el `api.ts` del dominio en la 
 `mobile/src/services/index.ts`. Las decisiones citadas (`D-xx`, `P-xx`) están en `PROJECT_CONTEXT.md`; los supuestos
 (`S-xx`), en `CURRENT_TASK.md`.
 
-> **Pendiente de confirmar con María:** cómo viaja el código de empresa (S-01) y su formato (S-02). Lo marcado con
-> _(S-01)_ o _(S-02)_ en este documento es una propuesta; los clientes la implementan en un solo archivo para poder
-> cambiarla sin costo.
+> El código de empresa viaja como se propuso en S-01 (encabezado `X-Company-Code` y `companyCode` en el login) y con
+> el formato de S-02. La API ya lo implementa así.
 
 ## Multiempresa
 
@@ -52,7 +51,7 @@ formato inválido o que no está en el catálogo responde `NOT_FOUND` con el men
 | Usuario y empresa | **Nunca** llegan en el input: la API toma `user_id`, rol y `company_id` del token                                                                     |
 | Nombres           | **lowerCamelCase**, sin sufijo `Async`, dentro del campo de su dominio: `tasks.mine`, `sites.create`, `auth.changePassword` (D-13)                    |
 | Campos            | camelCase, iguales a `src/types/domain.ts` de web y móvil (`radiusMeters`, `capturedAtDevice`)                                                        |
-| Enums del dominio | Como **`Int`** (el mismo `smallint` de la base), no como enum de GraphQL: los clientes usan enums numéricos (`Role.Admin = 0`)                        |
+| Enums del dominio | Todos como **enum de GraphQL** (texto: `ADMIN`, `IN_PROGRESS`, `APPROVED`…); en la base siguen siendo `smallint` (D-29)                               |
 | Revisiones        | Campos planos `reviewStatus`, `reviewerName`, `reviewerComment`, `reviewedAt` en evidencias y asistencias; nunca un objeto `review` (D-20)            |
 | Identificadores   | `ID` (UUID como texto)                                                                                                                                |
 | Fechas            | Texto ISO 8601 con zona horaria (`2026-11-20T15:04:05Z`)                                                                                              |
@@ -60,17 +59,22 @@ formato inválido o que no está en el catálogo responde `NOT_FOUND` con el men
 
 ### Enums
 
-| Campo                                   | Valores                                                  |
-| --------------------------------------- | -------------------------------------------------------- |
-| `role`                                  | 0 administrador · 1 supervisor · 2 contratista           |
-| `status` (usuario)                      | 0 activo · 1 inactivo · 2 suspendido                     |
-| `status` (tarea)                        | 0 pendiente · 1 en progreso · 2 completada · 3 cancelada |
-| `reviewStatus` (evidencia y asistencia) | 0 pendiente · 1 aprobada o aceptada · 2 rechazada        |
-| `verificationMethod` (asistencia)       | 0 evidencia en la app · 1 en persona · 2 otro            |
-| `type` (asistencia)                     | 0 entrada · 1 salida                                     |
-| `geofenceStatus`                        | 0 dentro · 1 fuera · 2 poco precisa                      |
-| `syncStatus`                            | 0 en línea · 1 sincronizada desde sin conexión           |
-| `platform` (dispositivo)                | 0 Android · 1 iOS · 2 web                                |
+El nombre del tipo es el del enum de C# en `Trazent.Infraestructure/Common/Enums`. Entre paréntesis, el valor que se
+guarda en la base.
+
+| Campo                                   | Tipo de GraphQL              | Valores                                                                                   |
+| --------------------------------------- | ---------------------------- | ----------------------------------------------------------------------------------------- |
+| `role`                                  | `RoleTypeEnum`               | `ADMIN` (0) · `SUPERVISOR` (1) · `CONTRACTOR` (2)                                         |
+| `status` (usuario y contratista)        | `StatusTypeEnum`             | `ACTIVE` (0) · `INACTIVE` (1) · `SUSPENDED` (2)                                           |
+| `plan` (empresa)                        | `PlanTypeEnum`               | `FREE` (0) · `PRO` (1) · `ENTERPRISE` (2)                                                 |
+| `status` (tarea)                        | `TaskStatusTypeEnum`         | `PENDING` (0) · `IN_PROGRESS` (1) · `COMPLETED` (2) · `CANCELLED` (3)                     |
+| `reviewStatus` (evidencia y asistencia) | `ReviewStatusTypeEnum`       | `PENDING` (0) · `APPROVED` (1) · `REJECTED` (2). En asistencias, `APPROVED` es «aceptada» |
+| `verificationMethod` (asistencia)       | `VerificationMethodTypeEnum` | `APP_EVIDENCE` (0) · `IN_PERSON` (1) · `OTHER` (2)                                        |
+| `type` (asistencia)                     | `AttendanceTypeEnum`         | `CHECK_IN` (0) · `CHECK_OUT` (1)                                                          |
+| `geofenceStatus`                        | `GeofenceStatusType`         | `INSIDE` (0) · `OUTSIDE` (1) · `UNKNOWN` (2, ubicación poco precisa)                      |
+| `syncStatus`                            | `SyncStatusTypeEnum`         | `ONLINE` (0) · `SYNCED_FROM_OFFLINE` (1)                                                  |
+| `kind` (subida)                         | `UploadKind`                 | `ATTENDANCE` · `EVIDENCE` (no se guarda)                                                  |
+| `platform` (dispositivo)                | `PlatformTypeEnum`           | `ANDROID` (0) · `IOS` (1) · `WEB` (2)                                                     |
 
 ## Errores
 
@@ -154,7 +158,7 @@ input UpdateCompanyInput {
 }
 
 input TaskFilterInput {
-  status: Int
+  status: TaskStatusTypeEnum
   assignedToId: ID
 }
 input CreateTaskInput {
@@ -166,11 +170,11 @@ input CreateTaskInput {
 }
 input ChangeTaskStatusInput {
   taskId: ID!
-  status: Int!
+  status: TaskStatusTypeEnum!
 }
 
 input EvidenceFilterInput {
-  status: Int
+  status: ReviewStatusTypeEnum
   taskId: ID
 }
 input RegisterEvidenceInput {
@@ -188,7 +192,7 @@ input ReviewEvidenceInput {
 input RegisterAttendanceInput {
   clientId: ID!
   siteId: ID!
-  type: Int!
+  type: AttendanceTypeEnum!
   capturedAtDevice: String!
   latitude: Float!
   longitude: Float!
@@ -200,7 +204,7 @@ input RegisterAttendanceInput {
 input ReviewAttendanceInput {
   attendanceId: ID!
   accept: Boolean!
-  verificationMethod: Int!
+  verificationMethod: VerificationMethodTypeEnum!
   comment: String
 } # rechazo exige comment
 input AttendanceReportInput {
@@ -212,7 +216,7 @@ input AttendanceReportInput {
 input CreateUserInput {
   fullName: String!
   email: String!
-  role: Int!
+  role: RoleTypeEnum!
   phoneNumber: String
   specialty: String
 }
@@ -220,10 +224,10 @@ input UpdateUserInput {
   id: ID!
   fullName: String
   email: String
-  role: Int
+  role: RoleTypeEnum
   phoneNumber: String
   specialty: String
-  status: Int
+  status: StatusTypeEnum
 }
 input CreateSiteInput {
   name: String!
@@ -256,8 +260,8 @@ input UploadSignatureInput {
 }
 input RegisterDeviceTokenInput {
   token: String!
-  platform: Int!
-} # 0 Android, 1 iOS, 2 Web
+  platform: PlatformTypeEnum!
+} # pendiente en la API (devices.registerToken)
 ```
 
 ## Tipos de salida
@@ -273,7 +277,7 @@ type Attendance {
   userName: String!
   siteId: ID!
   siteName: String!
-  type: Int!
+  type: AttendanceTypeEnum!
   capturedAtDevice: String!
   receivedAtServer: String!
   latitude: Float!
@@ -282,11 +286,11 @@ type Attendance {
   distanceMeters: Float!
   isMocked: Boolean!
   photoUrl: String
-  geofenceStatus: Int!
-  syncStatus: Int!
+  geofenceStatus: GeofenceStatusType!
+  syncStatus: SyncStatusTypeEnum!
   requiresReview: Boolean!
-  reviewStatus: Int! # plano, igual que Evidence (D-20)
-  verificationMethod: Int
+  reviewStatus: ReviewStatusTypeEnum! # plano, igual que Evidence (D-20)
+  verificationMethod: VerificationMethodTypeEnum
   reviewerName: String
   reviewerComment: String
   reviewedAt: String

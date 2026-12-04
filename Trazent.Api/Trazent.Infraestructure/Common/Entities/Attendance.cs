@@ -27,7 +27,7 @@ namespace Trazent.Infraestructure.Common.Entities
         public SyncStatusTypeEnum StatusSync { get; set; }
         public bool RequiresReview { get; set; }
         public ReviewStatusTypeEnum ReviewStatus { get; set; }
-        public short? VerificationMethod { get; set; }
+        public VerificationMethodTypeEnum? VerificationMethod { get; set; }
         public Guid? ReviewerId { get; set; }
         public string? ReviewerName { get; set; }
         public string? ReviewerComment { get; set; }

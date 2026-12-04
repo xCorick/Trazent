@@ -2,23 +2,12 @@ import { mockApi } from '@/mocks/mockApi';
 import { TASK_FIELDS } from '@/services/fragments';
 import { gql, graphql } from '@/services/graphql';
 import { mocksEnabled } from '@/services/mode';
-import type { CreateTaskRequest, Task, TaskQuery } from '@/types';
+import type { ChangeTaskStatusRequest, CreateTaskRequest, Task, TaskQuery } from '@/types';
 
 const TASKS = gql`
   query Tasks($filter: TaskFilterInput) {
     tasks {
       list(filter: $filter) {
-        ...TaskFields
-      }
-    }
-  }
-  ${TASK_FIELDS}
-`;
-
-const MY_TASKS = gql`
-  query MyTasks {
-    tasks {
-      mine {
         ...TaskFields
       }
     }
@@ -48,14 +37,21 @@ const CREATE_TASK = gql`
   ${TASK_FIELDS}
 `;
 
+const CHANGE_TASK_STATUS = gql`
+  mutation ChangeTaskStatus($input: ChangeTaskStatusInput!) {
+    tasks {
+      changeStatus(input: $input) {
+        ...TaskFields
+      }
+    }
+  }
+  ${TASK_FIELDS}
+`;
+
 export const taskService = {
   list: async (filter?: TaskQuery): Promise<Task[]> => {
     if (mocksEnabled) return mockApi.tasks.list(filter);
     return (await graphql<{ tasks: { list: Task[] } }>(TASKS, { filter })).tasks.list;
-  },
-  mine: async (): Promise<Task[]> => {
-    if (mocksEnabled) return mockApi.tasks.mine();
-    return (await graphql<{ tasks: { mine: Task[] } }>(MY_TASKS)).tasks.mine;
   },
   get: async (id: string): Promise<Task> => {
     if (mocksEnabled) return mockApi.tasks.get(id);
@@ -64,5 +60,9 @@ export const taskService = {
   create: async (input: CreateTaskRequest): Promise<Task> => {
     if (mocksEnabled) return mockApi.tasks.create(input);
     return (await graphql<{ tasks: { create: Task } }>(CREATE_TASK, { input })).tasks.create;
+  },
+  changeStatus: async (input: ChangeTaskStatusRequest): Promise<Task> => {
+    if (mocksEnabled) return mockApi.tasks.changeStatus(input);
+    return (await graphql<{ tasks: { changeStatus: Task } }>(CHANGE_TASK_STATUS, { input })).tasks.changeStatus;
   },
 };

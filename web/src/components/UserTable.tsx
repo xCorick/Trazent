@@ -5,6 +5,7 @@ import { RoleTag, UserAvatar, UserStatusTag } from '@/atoms';
 import { EmptyState } from '@/molecules';
 import { UserStatus } from '@/types';
 import type { User } from '@/types';
+import { formatPhone } from '@/utils/validation';
 
 interface UserTableProps {
   users: User[];
@@ -36,7 +37,9 @@ export function UserTable({ users, loading, currentUserId, togglingId, onEdit, o
       title: 'Especialidad / teléfono',
       key: 'extra',
       width: 220,
-      render: (_, user) => <span className="tz-muted">{user.specialty ?? user.phoneNumber ?? '—'}</span>,
+      render: (_, user) => (
+        <span className="tz-muted">{user.specialty ?? (user.phoneNumber ? formatPhone(user.phoneNumber) : '—')}</span>
+      ),
     },
     { title: 'Estado', dataIndex: 'status', width: 120, render: (_, user) => <UserStatusTag status={user.status} /> },
     {

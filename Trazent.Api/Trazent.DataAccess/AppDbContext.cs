@@ -12,7 +12,7 @@ namespace Trazent.Api.DataAccess
         private readonly ILogger<AppDbContext> _logger;
 
         public NpgsqlConnection Connection { get; private set; } = default!;
-        public NpgsqlTransaction Transaction { get; private set; } = default!;
+        public NpgsqlTransaction? Transaction { get; private set; }
 
         public AppDbContext(IDatabaseConnection connection, ILogger<AppDbContext> logger)
         {
@@ -64,6 +64,10 @@ namespace Trazent.Api.DataAccess
                 _logger.LogError(ex, "Error during transaction. Rolling back via ExecuteInTransactionAsync...");
                 await transaction.RollbackAsync();
                 throw;
+            }
+            finally
+            {
+                Transaction = null;
             }
 
         }

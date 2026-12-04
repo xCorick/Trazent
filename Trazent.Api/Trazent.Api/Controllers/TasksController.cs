@@ -33,16 +33,8 @@ public sealed class TasksController : AppControllerBase
         if (!TryGetCompanyId(out var companyId))
             return Unauthenticated();
 
-        TaskStatusTypeEnum? status = null;
-        if (filter?.Status is int value)
-        {
-            if (!Enum.IsDefined(typeof(TaskStatusTypeEnum), value))
-                return BadInput("Invalid task status.");
-            status = (TaskStatusTypeEnum)value;
-        }
-
         return ValidateInputModel(() => _services
-            .GetTasksByCompanyAsync(companyId, status, filter?.AssignedToId)
+            .GetTasksByCompanyAsync(companyId, filter?.Status, filter?.AssignedToId)
             .MapAsync(Resolve));
     }
 
@@ -106,11 +98,8 @@ public sealed class TasksController : AppControllerBase
         if (!TryGetCompanyId(out var companyId) || !TryGetUserId(out var userId))
             return Unauthenticated();
 
-        if (!Enum.IsDefined(typeof(TaskStatusTypeEnum), input.Status))
-            return BadInput("Invalid task status.");
-
         return ValidateInputModel(() => _services
-            .ChangeTaskStatusAsync(input.TaskId, companyId, userId, (TaskStatusTypeEnum)input.Status)
+            .ChangeTaskStatusAsync(input.TaskId, companyId, userId, input.Status)
             .MapAsync(Resolve));
     }
 

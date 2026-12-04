@@ -1,7 +1,7 @@
 import { PlusOutlined } from '@ant-design/icons';
 import { App, Button, Card, Segmented, Skeleton } from 'antd';
 import { useMemo, useState } from 'react';
-import { SiteFormModal } from '@/components';
+import { SiteAssignmentsModal, SiteFormModal } from '@/components';
 import { useAllSites, useCreateSite, useUpdateSite } from '@/features/admin';
 import { EmptyState, PageHeader, SiteCard } from '@/molecules';
 import { errorMessage } from '@/services/apiError';
@@ -25,6 +25,9 @@ export function SitesView() {
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState<Site | null>(null);
   const [togglingId, setTogglingId] = useState<string | null>(null);
+  const [assigningId, setAssigningId] = useState<string | null>(null);
+  // Se busca en la lista para que el conteo y el estado del sitio estén al día.
+  const assigningSite = sites.data?.find((site) => site.id === assigningId) ?? null;
 
   const visibleSites = useMemo(() => {
     const all = sites.data ?? [];
@@ -75,7 +78,7 @@ export function SitesView() {
     <div className="tz-page">
       <PageHeader
         title="Sitios y geocercas"
-        subtitle="Define dónde trabajan los contratistas y qué tan lejos pueden registrar asistencia."
+        subtitle="Define dónde trabajan los contratistas, qué tan lejos pueden checar y quién puede checar en cada sitio."
         extra={
           <Button type="primary" icon={<PlusOutlined />} onClick={openCreate}>
             Nuevo sitio
@@ -101,6 +104,7 @@ export function SitesView() {
                 site={site}
                 onEdit={() => openEdit(site)}
                 onToggleActive={(active) => void handleToggle(site, active)}
+                onAssignments={() => setAssigningId(site.id)}
                 toggling={togglingId === site.id}
               />
             ))}
@@ -115,6 +119,7 @@ export function SitesView() {
         onCancel={() => setModalOpen(false)}
         onSubmit={handleSubmit}
       />
+      <SiteAssignmentsModal site={assigningSite} onClose={() => setAssigningId(null)} />
     </div>
   );
 }

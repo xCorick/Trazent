@@ -5,6 +5,7 @@ import { ReviewStatusTag } from '@/atoms';
 import { ReviewStatus } from '@/types';
 import type { Evidence } from '@/types';
 import { formatDateTime } from '@/utils/format';
+import { upperMultiline } from '@/utils/validation';
 
 interface EvidenceReviewModalProps {
   evidence: Evidence | null;
@@ -34,7 +35,7 @@ export function EvidenceReviewModal({ evidence, loading, onClose, onReview }: Ev
       return;
     }
     setDecision(approve ? 'approve' : 'reject');
-    await onReview(approve, comment.trim() || undefined);
+    await onReview(approve, upperMultiline(comment));
   };
 
   const footer = isPending
@@ -91,6 +92,8 @@ export function EvidenceReviewModal({ evidence, loading, onClose, onReview }: Ev
             <Input.TextArea
               rows={3}
               maxLength={500}
+              showCount
+              className="tz-uppercase"
               value={comment}
               placeholder="Ej. La foto no muestra el área completa."
               onChange={(event) => {

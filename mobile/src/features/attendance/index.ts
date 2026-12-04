@@ -1,8 +1,10 @@
 export {
   isInside,
+  movementProblem,
   useCheckIn,
   useLastMovement,
   useMyAttendances,
+  useOpenEntry,
   useSiteMovement,
   useSiteMovements,
   useSites,

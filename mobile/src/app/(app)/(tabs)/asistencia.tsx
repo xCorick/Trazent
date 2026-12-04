@@ -8,8 +8,9 @@ import {
   GeofenceBadge,
   isInside,
   previewGeofence,
+  movementProblem,
   useCheckIn,
-  useSiteMovement,
+  useOpenEntry,
   useSiteMovements,
   useSites,
 } from '@/features/attendance';
@@ -49,7 +50,6 @@ export default function AttendanceScreen() {
   const { bySite } = useSiteMovements();
   const checkIn = useCheckIn();
 
-  const [typeChoice, setTypeChoice] = useState<AttendanceType | null>(null);
   const [siteChoice, setSiteChoice] = useState<string | null>(null);
   const [photo, setPhoto] = useState<string | null>(null);
   const [mode, setMode] = useState<LocationMode>(env.useMocks ? 'inside' : 'device');
@@ -57,21 +57,22 @@ export default function AttendanceScreen() {
   const [locating, setLocating] = useState(false);
   const [result, setResult] = useState<CheckInResult | null>(null);
 
-  const site = sites.data?.find((s) => s.id === siteChoice) ?? sites.data?.[0];
-  // Entrada o salida se decide por sitio: el último movimiento EN ESTE SITIO, no el de cualquiera.
-  const { last: siteLast, nextType } = useSiteMovement(site?.id);
-  // Mientras el usuario no elija, se propone lo lógico para el sitio elegido.
-  const type = typeChoice ?? nextType;
+  // Regla: una sola entrada abierta a la vez, y su salida en el mismo sitio (la misma geocerca).
+  const { openEntry: lastOpenEntry } = useOpenEntry();
+  const openSite = lastOpenEntry ? sites.data?.find((s) => s.id === lastOpenEntry.siteId) : undefined;
+  // Si el sitio de la entrada abierta ya no está asignado, no se podría registrar su salida:
+  // no se bloquea al contratista y se le avisa (abajo) para que hable con su supervisor.
+  const openEntry = openSite ? lastOpenEntry : undefined;
+  const orphanEntry = lastOpenEntry && sites.data && !openSite ? lastOpenEntry : undefined;
+
+  // Con entrada abierta, el sitio es el de esa entrada y toca salida. Sin ella, toca entrada en el sitio elegido.
+  const site = openSite ?? sites.data?.find((s) => s.id === siteChoice) ?? sites.data?.[0];
+  const type = openEntry ? AttendanceType.CheckOut : AttendanceType.CheckIn;
 
   const chooseType = (value: AttendanceType) => {
-    if (value === AttendanceType.CheckOut && !isInside(siteLast)) {
-      Alert.alert('Registrar salida', 'No tienes entrada en este sitio. ¿Registrar la salida de todos modos?', [
-        { text: 'Cancelar', style: 'cancel' },
-        { text: 'Registrar salida', onPress: () => setTypeChoice(value) },
-      ]);
-      return;
-    }
-    setTypeChoice(value);
+    if (value === type || !site) return;
+    const problem = movementProblem(openEntry, value, site.id, openSite?.name);
+    if (problem) Alert.alert(value === AttendanceType.CheckIn ? 'Registrar entrada' : 'Registrar salida', problem);
   };
   // Se recalcula sola si el tiempo real trae una geocerca nueva: `site` es el objeto recién consultado.
   const preview = useMemo(() => (site && position ? previewGeofence(site, position) : null), [site, position]);
@@ -84,7 +85,6 @@ export default function AttendanceScreen() {
     const previous = previousSiteId.current;
     if (previous && sites.data && !sites.data.some((s) => s.id === previous)) {
       setSiteChoice(null);
-      setTypeChoice(null);
       setPosition(null);
       setSiteGone(true);
     }
@@ -92,7 +92,6 @@ export default function AttendanceScreen() {
   }, [sites.data, site?.id]);
 
   const reset = () => {
-    setTypeChoice(null);
     setPhoto(null);
     setPosition(null);
     setResult(null);
@@ -120,6 +119,11 @@ export default function AttendanceScreen() {
 
   const submit = async () => {
     if (!site || !position || !photo) return;
+    const problem = movementProblem(openEntry, type, site.id, openSite?.name);
+    if (problem) {
+      Alert.alert('No se puede registrar', problem);
+      return;
+    }
     try {
       const response = await checkIn.mutateAsync({
         clientId: newId(),
@@ -220,6 +224,11 @@ export default function AttendanceScreen() {
       />
 
       <SectionTitle>1. Sitio de trabajo</SectionTitle>
+      {orphanEntry && (
+        <Banner tone="orange" icon="warning">
+          {`Tienes una entrada abierta en ${orphanEntry.attendance?.siteName ?? 'un sitio'} que ya no tienes asignado. Avisa a tu supervisor.`}
+        </Banner>
+      )}
       {siteGone && (
         <Banner tone="orange" icon="warning">
           Ese sitio ya no está disponible.
@@ -235,11 +244,16 @@ export default function AttendanceScreen() {
               key={item.id}
               selected={item.id === site?.id}
               onPress={() => {
+                if (openSite && item.id !== openSite.id) {
+                  Alert.alert(
+                    'Entrada abierta',
+                    `Tu entrada abierta es en ${openSite.name}. Registra ahí tu salida antes de cambiar de sitio.`,
+                  );
+                  return;
+                }
                 setSiteChoice(item.id);
                 setSiteGone(false);
                 setPosition(null);
-                // La elección manual de entrada o salida no pasa de un sitio a otro.
-                setTypeChoice(null);
               }}
             >
               <AppText variant="label">{item.name}</AppText>

@@ -23,6 +23,7 @@ export type CheckInResult = { queued: false; attendance: Attendance } | { queued
 export function useCheckIn() {
   const queryClient = useQueryClient();
   const { online, refreshPending } = useOffline();
+  const { openEntry } = useOpenEntry();
 
   const enqueue = async (draft: CheckInDraft): Promise<CheckInResult> => {
     const photoUri = await persistPhoto(draft.photoUri, draft.clientId);
@@ -37,6 +38,9 @@ export function useCheckIn() {
 
   return useMutation({
     mutationFn: async (draft: CheckInDraft): Promise<CheckInResult> => {
+      // Respaldo de la regla que ya aplica la pantalla: nunca se guarda ni se envía un movimiento inválido.
+      const problem = movementProblem(openEntry, draft.type, draft.siteId, openEntry?.attendance?.siteName);
+      if (problem) throw new Error(problem);
       if (!online) return enqueue(draft);
       try {
         const attendance = await attendanceService.checkIn({ ...draft, capturedOffline: false });
@@ -105,6 +109,37 @@ export const isInside = (last: Movement | undefined) => last?.type === Attendanc
 export function useLastMovement() {
   const { movements, isLoading } = useMovements();
   return { isLoading, last: movements[0] };
+}
+
+/**
+ * Entrada abierta del contratista: su último movimiento, de cualquier sitio, es una entrada sin
+ * su salida. Mientras exista, no puede registrar otra entrada, y la salida va en ese mismo sitio.
+ */
+export function useOpenEntry() {
+  const { last, isLoading } = useLastMovement();
+  return { isLoading, openEntry: isInside(last) ? last : undefined };
+}
+
+/**
+ * Regla de registro: una sola entrada abierta a la vez, y su salida en el mismo sitio (la misma
+ * geocerca). Devuelve el motivo si el movimiento no se permite, o null si sí.
+ */
+export function movementProblem(
+  openEntry: Movement | undefined,
+  type: AttendanceType,
+  siteId: string,
+  openSiteName = 'otro sitio',
+): string | null {
+  if (type === AttendanceType.CheckIn && openEntry) {
+    return `Tienes una entrada abierta en ${openSiteName}. Registra tu salida antes de una nueva entrada.`;
+  }
+  if (type === AttendanceType.CheckOut && !openEntry) {
+    return 'No tienes una entrada abierta. Registra primero tu entrada.';
+  }
+  if (type === AttendanceType.CheckOut && openEntry && openEntry.siteId !== siteId) {
+    return `Tu entrada abierta es en ${openSiteName}. La salida debe registrarse en ese mismo sitio.`;
+  }
+  return null;
 }
 
 /** Último movimiento en cada sitio (por id de sitio). Lo usan las tarjetas de sitio de Asistencia. */

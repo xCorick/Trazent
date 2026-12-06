@@ -1,3 +1,4 @@
+using System.Globalization;
 using Microsoft.Extensions.Options;
 using Npgsql;
 using Trazent.Api.Core.Implementations.Repositories;
@@ -17,6 +18,7 @@ public sealed class AttendancesServices : IAttendancesServices
     private readonly ICoreUnitRepositories _repositories;
     private readonly IPhotoStorage _photos;
     private readonly IRealtimeNotifier _realtime;
+    private readonly IPushNotifier _push;
     private readonly TimeZoneInfo _timeZone;
     private readonly int _openCheckInHours;
 
@@ -25,12 +27,14 @@ public sealed class AttendancesServices : IAttendancesServices
         ICoreUnitRepositories repositories,
         IPhotoStorage photos,
         IOptions<AttendanceSettings> settings,
-        IRealtimeNotifier realtime)
+        IRealtimeNotifier realtime,
+        IPushNotifier push)
     {
         _dbContext = dbContext;
         _repositories = repositories;
         _photos = photos;
         _realtime = realtime;
+        _push = push;
         _timeZone = TimeZoneInfo.FindSystemTimeZoneById(settings.Value.TimeZone);
         _openCheckInHours = settings.Value.OpenCheckInHours > 0 ? settings.Value.OpenCheckInHours : 16;
     }
@@ -184,7 +188,8 @@ public sealed class AttendancesServices : IAttendancesServices
         try
         {
             var repositories = await GetRepositoriesAsync();
-            if (await repositories.AttendancesRepository.GetAttendanceByIdAsync(id, companyId) is null)
+            var current = await repositories.AttendancesRepository.GetAttendanceByIdAsync(id, companyId);
+            if (current is null)
                 return Failure<Attendance>(ErrorCodes.NotFound, "Attendance not found.");
 
             var status = accept ? ReviewStatusTypeEnum.APPROVED : ReviewStatusTypeEnum.REJECTED;
@@ -197,12 +202,38 @@ public sealed class AttendancesServices : IAttendancesServices
 
             var reviewed = await GetByIdAsync(id, companyId);
             if (reviewed.Data is { } attendance)
+            {
                 await _realtime.ToUserAndStaffAsync(attendance.User.Id, new RealtimeEvent(
                     RealtimeEntities.Attendance, RealtimeActions.Reviewed, id,
                     SiteId: attendance.Site?.Id, UserId: attendance.User.Id));
+
+                // Only a new rejection notifies: rejecting it again doesn't send a second push.
+                if (!accept && current.ReviewStatus != ReviewStatusTypeEnum.REJECTED)
+                    await NotifyRejectionAsync(attendance, comment!);
+            }
             return reviewed;
         }
         catch (ApiException ex) { return Result.Failed<Attendance>(ex.ToError()); }
+    }
+
+    /// <summary>Tells the contractor that the supervisor rejected their check-in or check-out, and why.</summary>
+    private Task NotifyRejectionAsync(Attendance attendance, string comment)
+    {
+        var movement = attendance.Type == AttendanceTypeEnum.CHECK_IN ? "check-in" : "check-out";
+        var site = string.IsNullOrWhiteSpace(attendance.Site?.Name) ? "your site" : attendance.Site.Name;
+        var day = TimeZoneInfo.ConvertTimeFromUtc(
+            DateTime.SpecifyKind(attendance.CapturedAtDevice, DateTimeKind.Utc), _timeZone).ToString("MMM d", CultureInfo.InvariantCulture);
+
+        return _push.NotifyUserAsync(attendance.User.Id, new PushMessage(
+            "Attendance rejected",
+            $"Your {movement} at {site} on {day} was rejected: {comment}",
+            new Dictionary<string, string>
+            {
+                ["type"] = "attendance_reviewed",
+                ["attendanceId"] = attendance.Id.ToString(),
+                ["siteId"] = attendance.Site?.Id.ToString() ?? string.Empty,
+                ["status"] = nameof(ReviewStatusTypeEnum.REJECTED)
+            }));
     }
     #endregion
 

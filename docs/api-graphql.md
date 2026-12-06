@@ -364,13 +364,14 @@ Variables de entorno de la API: `Cloudinary__CloudName`, `Cloudinary__ApiKey`, `
 4. Si la respuesta de Expo marca un token como `DeviceNotRegistered`, la API lo borra en ese momento
    (`delete_device_token`).
 
-| Evento                                                  | Título / cuerpo                                                  | `data`                                                                |
-| ------------------------------------------------------- | ---------------------------------------------------------------- | --------------------------------------------------------------------- |
-| `sites.assign` (solo si la asignación es nueva)         | "New site assigned" / "You can now check in and out at {site}."  | `{ type: "site_assigned", siteId }`                                   |
-| `tasks.create`                                          | "New task" / "{task} at {site}."                                 | `{ type: "task_assigned", taskId }`                                   |
-| `tasks.changeStatus` a `COMPLETED` (si no lo estaba ya) | "Task completed" / "{task} was marked as completed."             | `{ type: "task_completed", taskId }`                                  |
-| `evidences.review` con `approve: true`                  | "Evidence approved" / "Your evidence for “{task}” was approved." | `{ type: "evidence_reviewed", taskId, evidenceId, status: APPROVED }` |
-| `evidences.review` con `approve: false`                 | "Evidence rejected" / "{task}: {comment}"                        | `{ type: "evidence_reviewed", taskId, evidenceId, status: REJECTED }` |
+| Evento                                                                    | Título / cuerpo                                                                                   | `data`                                                                    |
+| ------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
+| `sites.assign` (solo si la asignación es nueva)                           | "New site assigned" / "You can now check in and out at {site}."                                   | `{ type: "site_assigned", siteId }`                                       |
+| `tasks.create`                                                            | "New task" / "{task} at {site}."                                                                  | `{ type: "task_assigned", taskId }`                                       |
+| `tasks.changeStatus` a `COMPLETED` (si no lo estaba ya)                   | "Task completed" / "{task} was marked as completed."                                              | `{ type: "task_completed", taskId }`                                      |
+| `evidences.review` con `approve: true`                                    | "Evidence approved" / "Your evidence for “{task}” was approved."                                  | `{ type: "evidence_reviewed", taskId, evidenceId, status: APPROVED }`     |
+| `evidences.review` con `approve: false`                                   | "Evidence rejected" / "{task}: {comment}"                                                         | `{ type: "evidence_reviewed", taskId, evidenceId, status: REJECTED }`     |
+| `attendances.review` con `accept: false` (solo si no estaba ya rechazada) | "Attendance rejected" / "Your check-in at {site} on {date} was rejected: {comment}" (o check-out) | `{ type: "attendance_reviewed", attendanceId, siteId, status: REJECTED }` |
 
 Variable de entorno opcional: `Expo__AccessToken`, solo si se activa la seguridad de push en el proyecto de Expo.
 Pendiente: revisar los recibos de Expo (`getReceipts`) y limpiar tokens viejos con `delete_stale_device_tokens`.

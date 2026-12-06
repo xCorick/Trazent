@@ -8,17 +8,17 @@ import {
 import { App, Button, Card, Col, Row, Skeleton } from 'antd';
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { EvidenceReviewModal } from '@/components';
+import { AttendanceReviewModal, EvidenceReviewModal } from '@/components';
 import { useAuth } from '@/context/AuthContext';
 import { useCompany } from '@/context/CompanyContext';
-import { useTodayAttendances } from '@/features/attendance';
+import { useReviewAttendance, useTodayAttendances } from '@/features/attendance';
 import { useDashboardSummary } from '@/features/dashboard';
 import { useEvidences, useReviewEvidence } from '@/features/evidences';
 import { AttendanceItem, EmptyState, EvidenceCard, PageHeader, SectionTitle, StatCard } from '@/molecules';
 import { paths } from '@/routes/paths';
 import { errorMessage } from '@/services/apiError';
 import { ReviewStatus } from '@/types';
-import type { Evidence } from '@/types';
+import type { Attendance, Evidence, VerificationMethod } from '@/types';
 import { firstName, formatToday } from '@/utils/format';
 
 export function DashboardView() {
@@ -31,6 +31,8 @@ export function DashboardView() {
   const pending = useEvidences({ status: ReviewStatus.Pending });
   const review = useReviewEvidence();
   const [selected, setSelected] = useState<Evidence | null>(null);
+  const reviewAttendance = useReviewAttendance();
+  const [selectedAttendance, setSelectedAttendance] = useState<Attendance | null>(null);
 
   const stats = summary.data;
 
@@ -40,6 +42,17 @@ export function DashboardView() {
       await review.mutateAsync({ evidenceId: selected.id, approve, comment });
       message.success(approve ? 'Evidencia aprobada.' : 'Evidencia rechazada; se notificó al contratista.');
       setSelected(null);
+    } catch (err) {
+      message.error(errorMessage(err));
+    }
+  };
+
+  const handleAttendanceReview = async (accept: boolean, verificationMethod: VerificationMethod, comment?: string) => {
+    if (!selectedAttendance) return;
+    try {
+      await reviewAttendance.mutateAsync({ attendanceId: selectedAttendance.id, accept, verificationMethod, comment });
+      message.success(accept ? 'Asistencia aceptada.' : 'Asistencia rechazada.');
+      setSelectedAttendance(null);
     } catch (err) {
       message.error(errorMessage(err));
     }
@@ -110,7 +123,7 @@ export function DashboardView() {
             ) : attendances.data && attendances.data.length > 0 ? (
               <div className="tz-list">
                 {attendances.data.map((attendance) => (
-                  <AttendanceItem key={attendance.id} attendance={attendance} />
+                  <AttendanceItem key={attendance.id} attendance={attendance} onReview={setSelectedAttendance} />
                 ))}
               </div>
             ) : (
@@ -149,6 +162,12 @@ export function DashboardView() {
         loading={review.isPending}
         onClose={() => setSelected(null)}
         onReview={handleReview}
+      />
+      <AttendanceReviewModal
+        attendance={selectedAttendance}
+        loading={reviewAttendance.isPending}
+        onClose={() => setSelectedAttendance(null)}
+        onReview={handleAttendanceReview}
       />
     </div>
   );

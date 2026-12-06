@@ -13,5 +13,6 @@ namespace Trazent.Core.Infraestructure.Repositories
         Task<List<Users>> GetUsersByCompany(Guid companyId, RoleTypeEnum? role = null, StatusTypeEnum? status = null);
         Task<bool> UpdateUserByIdAsync(Users user);
         Task<bool> ChangeIsActiveAsync(Guid userId, Guid companyId, StatusTypeEnum status);
+        Task<bool> ResetPasswordAsync(Guid userId, Guid companyId, string passwordHash, string securityStamp);
     }
 }

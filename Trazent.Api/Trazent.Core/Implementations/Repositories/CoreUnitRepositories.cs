@@ -16,10 +16,12 @@ public class CoreUnitRepositories : ICoreUnitRepositories
     public IAttendancesRepository AttendancesRepository { get; }
     public IEvidencesRepository EvidencesRepository { get; }
     public IDashboardRepository DashboardRepository { get; }
+    public IDevicesRepository DevicesRepository { get; }
 
     public CoreUnitRepositories(ICompaniesRepository companiesRepository, IUsersRepository usersRepository, ISitesRepository sitesRepository, IContractorsRepository contractorsRepository,
         ITasksRepository tasksRepository, IAttendancesRepository attendancesRepository,
-        IEvidencesRepository evidencesRepository, IDashboardRepository dashboardRepository)
+        IEvidencesRepository evidencesRepository, IDashboardRepository dashboardRepository,
+        IDevicesRepository devicesRepository)
     {
         CompaniesRepository = companiesRepository;
         UsersRepository = usersRepository;
@@ -29,6 +31,7 @@ public class CoreUnitRepositories : ICoreUnitRepositories
         AttendancesRepository = attendancesRepository;
         EvidencesRepository = evidencesRepository;
         DashboardRepository = dashboardRepository;
+        DevicesRepository = devicesRepository;
     }
 
     public void SetConnection(NpgsqlConnection connection, NpgsqlTransaction? transaction = null)
@@ -44,6 +47,7 @@ public class CoreUnitRepositories : ICoreUnitRepositories
         AttendancesRepository.SetConnection(_connection, _transaction);
         EvidencesRepository.SetConnection(_connection, _transaction);
         DashboardRepository.SetConnection(_connection, _transaction);
+        DevicesRepository.SetConnection(_connection, _transaction);
 
     }
 }

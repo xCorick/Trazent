@@ -41,6 +41,7 @@ export function syncOutbox(): Promise<SyncResult> {
         await outbox.remove(item.id);
         result.sent += 1;
       } catch (error) {
+        console.warn(`[sincronización] No se pudo enviar ${item.kind}:`, error);
         if (isRetryable(error)) {
           // Sin red o servidor caído: se detiene y reintenta en la siguiente sincronización.
           result.remaining = items.slice(index).filter((rest) => !rest.lastError).length;

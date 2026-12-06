@@ -17,6 +17,8 @@ namespace Trazent.Infraestructure.Common.Entities
         public string Title { get; set; }
         public string? Description { get; set; }
         public DateTime? DueAt { get; set; }
+        /// <summary>UUID the web panel generates when creating the task; makes tasks.create idempotent.</summary>
+        public Guid? ClientId { get; set; }
         public TaskStatusTypeEnum Status { get; set; }
         public DateTime? CompletedAt { get; set; }
         public bool IsOverdue { get; set; }

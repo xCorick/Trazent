@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "34552055032",
+    "project_id": "trazent-61221",
+    "storage_bucket": "trazent-61221.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:34552055032:android:2995c26c2075c02901270d",
+        "android_client_info": {
+          "package_name": "mx.trazent.app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAyTTZfloz-Zmf_qiiQ9hxp4d5G4VKvHuA"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

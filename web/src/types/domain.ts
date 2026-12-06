@@ -71,6 +71,24 @@ export interface Site {
   longitude: number;
   radiusMeters: number;
   isActive: boolean;
+  /** Contratistas asignados al sitio (la API lo calcula; los datos simulados no siempre lo traen). */
+  assignedContractors?: number;
+}
+
+/**
+ * Asignación de un contratista a un sitio (D-15): solo en los sitios asignados puede checar entrada
+ * y salida desde la app móvil. Es independiente de las tareas.
+ */
+export interface SiteAssignment {
+  id: string;
+  siteId: string;
+  userId: string;
+  fullName: string;
+  email: string;
+  userStatus: UserStatus;
+  assignedById: string;
+  assignedByName: string;
+  assignedAt: string;
 }
 
 export interface Attendance {
@@ -112,7 +130,12 @@ export interface Task {
   dueAt?: string;
   status: TaskStatus;
   createdAt: string;
+  /** Fecha en que se marcó como completada; vacía si no lo está. */
+  completedAt?: string;
   evidenceCount: number;
+  pendingEvidences: number;
+  approvedEvidences: number;
+  rejectedEvidences: number;
 }
 
 export interface Evidence {

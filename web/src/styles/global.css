@@ -1026,3 +1026,133 @@ button {
 .tz-uppercase textarea::placeholder {
   text-transform: none;
 }
+
+.tz-cell-evidences {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  line-height: 1.3;
+}
+.tz-cell-evidences .tz-muted {
+  font-size: 12px;
+}
+
+.tz-menu-item-note {
+  display: inline-flex;
+  flex-direction: column;
+  line-height: 1.35;
+}
+.tz-menu-item-note small {
+  font-size: 12px;
+}
+
+.tz-attendance__review {
+  margin-top: 2px;
+  align-self: flex-start;
+}
+.tz-review-modal__reasons {
+  margin-bottom: 12px;
+}
+.tz-review-modal__reasons ul {
+  margin: 0;
+  padding-left: 18px;
+}
+.tz-review-modal__methods {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+/* Sin conexión y cola de tareas (features/offline) */
+.tz-offline-banner {
+  margin-bottom: 16px;
+  border-radius: 10px;
+}
+.tz-queued {
+  margin-bottom: 16px;
+}
+.tz-queued__list {
+  list-style: none;
+  margin: 4px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.tz-queued__item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.tz-queued__text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.tz-queued__text .tz-muted {
+  font-size: 12.5px;
+}
+.tz-queued__error {
+  color: #b91c1c;
+  font-size: 12.5px;
+}
+.tz-queued__actions {
+  display: flex;
+  gap: 6px;
+}
+
+/* Contratistas asignados a un sitio */
+.tz-assign__intro {
+  margin: 0 0 12px;
+}
+.tz-assign__alert {
+  margin-bottom: 12px;
+}
+.tz-assign__add {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+.tz-assign__select {
+  flex: 1;
+  min-width: 0;
+}
+.tz-assign__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.tz-assign__item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--tz-border);
+}
+.tz-assign__item:last-child {
+  border-bottom: none;
+}
+.tz-assign__text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+.tz-assign__name {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 600;
+}
+.tz-assign__text small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+@media (max-width: 575px) {
+  .tz-assign__add {
+    flex-direction: column;
+  }
+}

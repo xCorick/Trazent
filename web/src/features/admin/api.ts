@@ -7,6 +7,8 @@ import type {
   CreateUserResponse,
   SaveSiteRequest,
   Site,
+  SiteAssignment,
+  SiteAssignmentRequest,
   UpdateSiteRequest,
   UpdateUserRequest,
   User,
@@ -82,6 +84,40 @@ const UPDATE_SITE = gql`
 `;
 
 /** Solo administrador. */
+const SITE_ASSIGNMENTS = gql`
+  query SiteAssignments($siteId: ID!) {
+    sites {
+      assignments(siteId: $siteId) {
+        id
+        siteId
+        userId
+        fullName
+        email
+        userStatus
+        assignedById
+        assignedByName
+        assignedAt
+      }
+    }
+  }
+`;
+
+const ASSIGN_SITE = gql`
+  mutation AssignSite($input: SiteAssignmentInput!) {
+    sites {
+      assign(input: $input)
+    }
+  }
+`;
+
+const UNASSIGN_SITE = gql`
+  mutation UnassignSite($input: SiteAssignmentInput!) {
+    sites {
+      unassign(input: $input)
+    }
+  }
+`;
+
 export const userService = {
   list: async (): Promise<User[]> => {
     if (mocksEnabled) return mockApi.users.list();
@@ -110,5 +146,18 @@ export const siteService = {
   update: async (input: UpdateSiteRequest): Promise<Site> => {
     if (mocksEnabled) return mockApi.sites.update(input);
     return (await graphql<{ sites: { update: Site } }>(UPDATE_SITE, { input })).sites.update;
+  },
+  assignments: async (siteId: string): Promise<SiteAssignment[]> => {
+    if (mocksEnabled) return mockApi.sites.assignments(siteId);
+    return (await graphql<{ sites: { assignments: SiteAssignment[] } }>(SITE_ASSIGNMENTS, { siteId })).sites
+      .assignments;
+  },
+  assign: async (input: SiteAssignmentRequest): Promise<void> => {
+    if (mocksEnabled) return mockApi.sites.assign(input);
+    await graphql(ASSIGN_SITE, { input });
+  },
+  unassign: async (input: SiteAssignmentRequest): Promise<void> => {
+    if (mocksEnabled) return mockApi.sites.unassign(input);
+    await graphql(UNASSIGN_SITE, { input });
   },
 };

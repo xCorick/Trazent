@@ -24,6 +24,7 @@ export const SITE_FIELDS = gql`
     longitude
     radiusMeters
     isActive
+    assignedContractors
   }
 `;
 
@@ -40,7 +41,11 @@ export const TASK_FIELDS = gql`
     dueAt
     status
     createdAt
+    completedAt
     evidenceCount
+    pendingEvidences
+    approvedEvidences
+    rejectedEvidences
   }
 `;
 

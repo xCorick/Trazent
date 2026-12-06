@@ -2,11 +2,14 @@ using System.Security.Claims;
 using System.Text;
 using GraphQL.AspNet.Configuration;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.IdentityModel.Tokens;
 using Trazent.Api.DataAccess;
 using Trazent.Api.GraphQL.Mapping;
 using Trazent.Api.Middleware;
 using Trazent.Api.Observability;
+using Trazent.Api.Realtime;
+using Trazent.Core.Implementations.Services;
 using Trazent.Core.Infraestructure.Services;
 using Trazent.Core;
 using AutoMapper;
@@ -48,6 +51,18 @@ builder.Services.RegisterCoreServices();
 builder.Services.Configure<AuthSettings>(builder.Configuration.GetSection("Auth"));
 builder.Services.Configure<CloudinarySettings>(builder.Configuration.GetSection(CloudinarySettings.SectionName));
 builder.Services.Configure<AttendanceSettings>(builder.Configuration.GetSection(AttendanceSettings.SectionName));
+builder.Services.Configure<ExpoSettings>(builder.Configuration.GetSection(ExpoSettings.SectionName));
+builder.Services.AddHttpClient<IPushNotifier, ExpoPushNotifier>(client => client.Timeout = TimeSpan.FromSeconds(5));
+builder.Services.AddSignalR();
+// Render terminates HTTPS in its proxy and calls the API over HTTP with X-Forwarded-For/Proto.
+// The proxy's address isn't fixed, so every proxy is trusted; the API is only reachable through Render.
+builder.Services.Configure<ForwardedHeadersOptions>(options =>
+{
+    options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+    options.KnownIPNetworks.Clear();
+    options.KnownProxies.Clear();
+});
+builder.Services.AddScoped<IRealtimeNotifier, SignalRRealtimeNotifier>();
 builder.Services
     .AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
     .AddJwtBearer(options =>
@@ -64,6 +79,18 @@ builder.Services
             ClockSkew = TimeSpan.FromSeconds(30),
             NameClaimType = ClaimTypes.Name,
             RoleClaimType = ClaimTypes.Role
+        };
+        // Browsers can't send the Authorization header on a WebSocket, so SignalR sends the token as
+        // ?access_token=...; it's accepted only on the hubs.
+        options.Events = new JwtBearerEvents
+        {
+            OnMessageReceived = context =>
+            {
+                var token = context.Request.Query["access_token"].ToString();
+                if (token.Length > 0 && context.HttpContext.Request.Path.StartsWithSegments("/hubs"))
+                    context.Token = token;
+                return Task.CompletedTask;
+            }
         };
     });
 builder.Services.AddAuthorization();
@@ -90,6 +117,10 @@ builder.Services
 
 var app = builder.Build();
 
+// First, so the rest of the pipeline sees the client's real IP and scheme. No UseHttpsRedirection:
+// behind Render the API only receives HTTP, and Render already redirects to HTTPS.
+app.UseForwardedHeaders();
+
 // Configure the HTTP request pipeline.
 if (app.Environment.IsDevelopment())
 {
@@ -98,8 +129,6 @@ if (app.Environment.IsDevelopment())
 
 app.UseCors();
 
-app.UseForwardedHeaders();
-app.UseHttpsRedirection();
 app.UseAuthentication();
 app.UseMiddleware<TenantResolutionMiddleware>();
 app.UseAuthorization();
@@ -117,6 +146,7 @@ if (app.Environment.IsDevelopment())
 app.UseGraphQL();
 
 app.MapControllers();
+app.MapHub<EventsHub>(EventsHub.Route);
 
 app.MapTrazentHealthChecks();
 

@@ -1,4 +1,5 @@
 import { CloudSyncOutlined, LoginOutlined, LogoutOutlined, WarningOutlined } from '@ant-design/icons';
+import { Button } from 'antd';
 import { GeofenceTag, StatusTag, UserAvatar } from '@/atoms';
 import { AttendanceType, ReviewStatus, SyncStatus } from '@/types';
 import type { Attendance } from '@/types';
@@ -8,10 +9,14 @@ interface AttendanceItemProps {
   attendance: Attendance;
   /** En la app móvil no se muestra el nombre (es el propio contratista). */
   showUser?: boolean;
+  /** Si viene, muestra «Revisar» en las asistencias por revisar y «Ver revisión» en las ya revisadas. */
+  onReview?: (attendance: Attendance) => void;
 }
 
-export function AttendanceItem({ attendance, showUser = true }: AttendanceItemProps) {
+export function AttendanceItem({ attendance, showUser = true, onReview }: AttendanceItemProps) {
   const isCheckIn = attendance.type === AttendanceType.CheckIn;
+  const toReview = attendance.requiresReview && attendance.reviewStatus === ReviewStatus.Pending;
+  const reviewed = attendance.reviewStatus !== ReviewStatus.Pending;
 
   return (
     <div className="tz-attendance">
@@ -45,10 +50,18 @@ export function AttendanceItem({ attendance, showUser = true }: AttendanceItemPr
           )}
           {attendance.reviewStatus === ReviewStatus.Approved && <StatusTag tone="blue">Aceptada</StatusTag>}
           {attendance.reviewStatus === ReviewStatus.Rejected && <StatusTag tone="red">Rechazada</StatusTag>}
-          {attendance.reviewStatus === ReviewStatus.Pending && attendance.requiresReview && (
-            <StatusTag tone="orange">Requiere revisión</StatusTag>
-          )}
+          {toReview && <StatusTag tone="orange">Requiere revisión</StatusTag>}
         </div>
+        {onReview && (toReview || reviewed) && (
+          <Button
+            size="small"
+            type={toReview ? 'primary' : 'link'}
+            className="tz-attendance__review"
+            onClick={() => onReview(attendance)}
+          >
+            {toReview ? 'Revisar' : 'Ver revisión'}
+          </Button>
+        )}
       </div>
     </div>
   );

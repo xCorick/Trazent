@@ -8,6 +8,7 @@ using Trazent.Core.Implementations.Repositories.Tasks;
 using Trazent.Core.Implementations.Repositories.Attendances;
 using Trazent.Core.Implementations.Repositories.Evidences;
 using Trazent.Core.Implementations.Repositories.Dashboard;
+using Trazent.Core.Implementations.Repositories.Devices;
 using Trazent.Core.Implementations.Services;
 using Trazent.Core.Infraestructure.Repositories;
 using Trazent.Core.Infraestructure.Services;
@@ -35,6 +36,7 @@ public static class CoreServiceCollections
         services.AddScoped<IAttendancesRepository, AttendancesRepository>();
         services.AddScoped<IEvidencesRepository, EvidencesRepository>();
         services.AddScoped<IDashboardRepository, DashboardRepository>();
+        services.AddScoped<IDevicesRepository, DevicesRepository>();
     }
 
     private static void RegisterServices(this IServiceCollection services)
@@ -50,5 +52,6 @@ public static class CoreServiceCollections
         services.AddScoped<IAttendancesServices, AttendancesServices>();
         services.AddScoped<IEvidencesServices, EvidencesServices>();
         services.AddScoped<IDashboardServices, DashboardServices>();
+        services.AddScoped<IDevicesServices, DevicesServices>();
     }
 }

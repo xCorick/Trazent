@@ -5,6 +5,7 @@
   },
   "build": {
     "development": {
+      "corepack": true,
       "developmentClient": true,
       "distribution": "internal",
       "android": {
@@ -15,12 +16,18 @@
       }
     },
     "preview": {
+      "corepack": true,
       "distribution": "internal",
       "android": {
         "buildType": "apk"
+      },
+      "env": {
+        "EXPO_PUBLIC_API_URL": "https://trazent.onrender.com",
+        "EXPO_PUBLIC_USE_MOCKS": "false"
       }
     },
     "production": {
+      "corepack": true,
       "autoIncrement": true
     }
   },

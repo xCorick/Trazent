@@ -1,4 +1,4 @@
-import type { ReviewStatus, Role, TaskStatus, User, UserStatus } from './domain';
+import type { ReviewStatus, Role, TaskStatus, User, UserStatus, VerificationMethod } from './domain';
 
 /** Contratos de entrada y salida de la API. */
 
@@ -27,6 +27,18 @@ export interface TaskQuery {
   assignedToId?: string;
 }
 
+/** Completar, cancelar o reabrir una tarea (solo administrador y supervisor). */
+export interface ChangeTaskStatusRequest {
+  taskId: string;
+  status: TaskStatus;
+}
+
+/** Asignar o quitar a un contratista de un sitio (solo administrador). */
+export interface SiteAssignmentRequest {
+  siteId: string;
+  userId: string;
+}
+
 export interface CreateTaskRequest {
   siteId: string;
   assignedToId: string;
@@ -38,6 +50,15 @@ export interface CreateTaskRequest {
 export interface EvidenceQuery {
   status?: ReviewStatus;
   taskId?: string;
+}
+
+/** Aceptar o rechazar una asistencia que requiere revisión (fuera de geocerca, poco precisa o GPS simulado). */
+export interface ReviewAttendanceRequest {
+  attendanceId: string;
+  accept: boolean;
+  verificationMethod: VerificationMethod;
+  /** Obligatorio al rechazar; máximo 500 caracteres. */
+  comment?: string;
 }
 
 export interface ReviewEvidenceRequest {

@@ -10,6 +10,9 @@ export { gql } from './gql';
  */
 const AUTH_ERROR_CODES = new Set(['UNAUTHENTICATED', 'ACCESS_DENIED']);
 
+/** Sin red no se sabe si la sesión sigue siendo válida: se conserva y el error llega como NETWORK. */
+const isNetworkError = (error: unknown) => error instanceof ApiError && error.code === 'NETWORK';
+
 interface GraphqlOptions {
   /** Empresa para una petición sin sesión (el login). Por defecto, la de la sesión o la ruta. */
   companyCode?: string;
@@ -34,7 +37,8 @@ export async function graphql<TData>(
   let accessToken: string | null;
   try {
     accessToken = await session.validAccessToken();
-  } catch {
+  } catch (error) {
+    if (isNetworkError(error)) throw error;
     session.expire();
     throw new ApiError('UNAUTHENTICATED', 401, 'UNAUTHENTICATED');
   }
@@ -49,7 +53,8 @@ export async function graphql<TData>(
     let renewed: string;
     try {
       renewed = (await session.refresh()).accessToken;
-    } catch {
+    } catch (refreshError) {
+      if (isNetworkError(refreshError)) throw refreshError;
       session.expire();
       throw new ApiError('UNAUTHENTICATED', 401, 'UNAUTHENTICATED');
     }

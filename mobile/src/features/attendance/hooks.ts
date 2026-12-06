@@ -5,8 +5,12 @@ import { outbox, useOffline } from '@/offline';
 import { attendanceService, catalogService } from '@/services';
 import { isRetryable } from '@/services/apiError';
 import { queryKeys } from '@/services/queryKeys';
-import { AttendanceType } from '@/types';
 import type { Attendance, CheckInRequest } from '@/types';
+import { isInside, movementProblem, nextTypeAfter } from './openEntry';
+import type { Movement } from './openEntry';
+
+export { isInside, movementProblem, OPEN_ENTRY_MAX_HOURS } from './openEntry';
+export type { Movement } from './openEntry';
 
 export const useSites = () => useQuery({ queryKey: queryKeys.sites, queryFn: catalogService.sites });
 
@@ -23,6 +27,7 @@ export type CheckInResult = { queued: false; attendance: Attendance } | { queued
 export function useCheckIn() {
   const queryClient = useQueryClient();
   const { online, refreshPending } = useOffline();
+  const { openEntry } = useOpenEntry();
 
   const enqueue = async (draft: CheckInDraft): Promise<CheckInResult> => {
     const photoUri = await persistPhoto(draft.photoUri, draft.clientId);
@@ -37,11 +42,16 @@ export function useCheckIn() {
 
   return useMutation({
     mutationFn: async (draft: CheckInDraft): Promise<CheckInResult> => {
+      // Respaldo de la regla que ya aplica la pantalla: nunca se guarda ni se envía un movimiento inválido.
+      const problem = movementProblem(openEntry, draft.type, draft.siteId, openEntry?.attendance?.siteName);
+      if (problem) throw new Error(problem);
       if (!online) return enqueue(draft);
       try {
         const attendance = await attendanceService.checkIn({ ...draft, capturedOffline: false });
         return { queued: false, attendance };
       } catch (error) {
+        // Se ve en la terminal de Metro: explica por qué el registro quedó en cola.
+        console.warn('[asistencia] No se pudo enviar el registro:', error);
         if (isRetryable(error)) return enqueue(draft);
         throw error;
       }
@@ -53,27 +63,68 @@ export function useCheckIn() {
 }
 
 /**
- * Último movimiento del contratista, contando también lo que está en cola.
- * Decide si toca registrar entrada o salida.
+ * Todos los movimientos del contratista, del más reciente al más antiguo, contando la cola sin
+ * conexión. Se ordenan por hora de captura: un registro sin conexión llega tarde al servidor
+ * (receivedAtServer), pero se tomó antes.
  */
-export function useLastMovement() {
+function useMovements() {
   const attendances = useMyAttendances();
   const { pending } = useOffline();
 
-  return useMemo(() => {
-    const queued = pending
-      .filter((item) => item.kind === 'check-in')
-      .map((item) => (item.kind === 'check-in' ? item.payload : null))
-      .filter((payload): payload is CheckInRequest => payload !== null)
-      .at(-1);
-    const last = attendances.data?.[0];
+  const movements = useMemo(() => {
+    const sent: Movement[] = (attendances.data ?? []).map((attendance) => ({
+      type: attendance.type,
+      siteId: attendance.siteId,
+      at: attendance.capturedAtDevice,
+      attendance,
+    }));
+    const queued: Movement[] = pending.flatMap((item) =>
+      item.kind === 'check-in'
+        ? [{ type: item.payload.type, siteId: item.payload.siteId, at: item.payload.capturedAtDevice }]
+        : [],
+    );
+    // Date.parse y no comparar texto: la API y el teléfono pueden escribir la fecha distinto (con o sin milisegundos).
+    return [...sent, ...queued].sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
+  }, [attendances.data, pending]);
 
-    const lastType = queued?.type ?? last?.type;
-    return {
-      isLoading: attendances.isLoading,
-      last,
-      queued,
-      nextType: lastType === AttendanceType.CheckIn ? AttendanceType.CheckOut : AttendanceType.CheckIn,
-    };
-  }, [attendances.data, attendances.isLoading, pending]);
+  return { movements, isLoading: attendances.isLoading };
+}
+
+/**
+ * Último movimiento general del contratista, de cualquier sitio. Solo para el resumen del inicio:
+ * para decidir entre entrada y salida se usa useSiteMovement, que mira el sitio elegido.
+ */
+export function useLastMovement() {
+  const { movements, isLoading } = useMovements();
+  return { isLoading, last: movements[0] };
+}
+
+/**
+ * Entrada abierta del contratista: su último movimiento, de cualquier sitio, es una entrada sin
+ * su salida. Mientras exista, no puede registrar otra entrada, y la salida va en ese mismo sitio.
+ */
+export function useOpenEntry() {
+  const { last, isLoading } = useLastMovement();
+  return { isLoading, openEntry: isInside(last) ? last : undefined };
+}
+
+/** Último movimiento en cada sitio (por id de sitio). Lo usan las tarjetas de sitio de Asistencia. */
+export function useSiteMovements() {
+  const { movements, isLoading } = useMovements();
+  const bySite = useMemo(() => {
+    const map = new Map<string, Movement>();
+    // La lista va del más reciente al más antiguo: el primero de cada sitio es su último movimiento.
+    for (const movement of movements) if (!map.has(movement.siteId)) map.set(movement.siteId, movement);
+    return map;
+  }, [movements]);
+  return { isLoading, bySite };
+}
+
+/** Último movimiento del contratista EN ESE SITIO, contando la cola sin conexión, y lo que sigue. */
+export function useSiteMovement(siteId: string | undefined) {
+  const { bySite, isLoading } = useSiteMovements();
+  return useMemo(() => {
+    const last = siteId ? bySite.get(siteId) : undefined;
+    return { isLoading, last, nextType: nextTypeAfter(last) };
+  }, [siteId, bySite, isLoading]);
 }

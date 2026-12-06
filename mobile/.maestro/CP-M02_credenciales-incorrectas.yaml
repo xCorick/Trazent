@@ -1,0 +1,14 @@
+# CP-M02: con una contraseña incorrecta, la app muestra el error y no deja entrar.
+appId: mx.trazent.app
+name: 'CP-M02 - credenciales incorrectas'
+---
+- runFlow: subflows/abrir-app.yaml
+- runFlow:
+    file: subflows/iniciar-sesion.yaml
+    env:
+      CORREO: nadie@pruebas.trazent.mx
+      CONTRASENA: incorrecta
+- extendedWaitUntil:
+    visible: 'Correo o contraseña incorrectos\.'
+    timeout: 10000
+- takeScreenshot: evidencias/CP-M02_credenciales-incorrectas

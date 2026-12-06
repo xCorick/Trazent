@@ -99,17 +99,66 @@ jobs:
           path: web/test-results/
           if-no-files-found: ignore
 
-  # Pruebas de SISTEMA: el panel compilado se abre en Chromium (escritorio y móvil) con Playwright.
+  # Pruebas de SISTEMA con DATOS REALES: el panel compilado se abre en Chromium (escritorio y móvil)
+  # con Playwright y habla con la API real, que usa un PostgreSQL de este job.
   e2e-web:
     needs: changes
-    if: needs.changes.outputs.web == 'true'
+    if: needs.changes.outputs.web == 'true' || needs.changes.outputs.api == 'true' || needs.changes.outputs.db == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 25
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: trazent_e2e
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      PGHOST: localhost
+      PGPORT: 5432
+      PGUSER: postgres
+      PGPASSWORD: postgres
+      PGDATABASE: trazent_e2e
+      # Cuentas de prueba: solo existen en este contenedor, que se borra al terminar el job.
+      INTEGRATION_ADMIN_EMAIL: admin.apps@trazent.mx
+      INTEGRATION_ADMIN_PASSWORD: Integracion-Apps-2026!
+      E2E_API_URL: http://localhost:5000
     steps:
       - uses: actions/checkout@v4
+      - name: Crear el esquema (migraciones y funciones)
+        working-directory: db
+        run: bash scripts/apply-pending.sh
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      - name: Crear la empresa y el administrador de pruebas
+        run: node .github/scripts/seed-integracion-apps.mjs | psql -v ON_ERROR_STOP=1
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Levantar la API real (http://localhost:5000)
+        env:
+          ASPNETCORE_ENVIRONMENT: Development
+          ASPNETCORE_URLS: http://localhost:5000
+          Auth__SigningKey: clave-de-pruebas-de-sistema-web-con-datos-reales-32b
+          Tenants__pruebas__ConnectionString: Host=localhost;Port=5432;Username=postgres;Password=postgres;Database=trazent_e2e
+        run: |
+          dotnet build Trazent.Api/Trazent.Api/Trazent.Api.csproj --configuration Release
+          nohup dotnet run --project Trazent.Api/Trazent.Api/Trazent.Api.csproj --configuration Release --no-build --no-launch-profile > api.log 2>&1 &
+          for i in $(seq 1 60); do
+            if curl -fsS http://localhost:5000/health/ready > /dev/null 2>&1; then echo "API lista."; exit 0; fi
+            sleep 2
+          done
+          echo "::error::La API no respondió en 2 minutos."; cat api.log; exit 1
+      - name: Sembrar los datos de prueba a través de la API
+        run: node scripts/pruebas/sembrar-datos.mjs
       - name: Activar Yarn 4 (Corepack)
         run: |
           npm install -g corepack
@@ -122,6 +171,9 @@ jobs:
         run: yarn workspace trazent-web exec playwright install --with-deps chromium
       - name: Pruebas de sistema (Playwright)
         run: yarn workspace trazent-web test:e2e
+      - name: Registro de la API
+        if: ${{ failure() }}
+        run: cat api.log
       - name: Publicar reporte de Playwright
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v4
@@ -235,6 +287,92 @@ jobs:
           name: api-integration-results
           path: Trazent.Api/TestResults/
 
+  # Pruebas de INTEGRACIÓN de la web y la móvil: su código real (servicios, cliente GraphQL,
+  # sesión) contra la API real levantada aquí mismo, conectada a un PostgreSQL con las migraciones.
+  apps-integration:
+    needs: changes
+    if: >
+      needs.changes.outputs.web == 'true' || needs.changes.outputs.mobile == 'true' ||
+      needs.changes.outputs.api == 'true' || needs.changes.outputs.db == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: trazent_apps
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      PGHOST: localhost
+      PGPORT: 5432
+      PGUSER: postgres
+      PGPASSWORD: postgres
+      PGDATABASE: trazent_apps
+      # Datos de prueba: solo existen en este contenedor, que se borra al terminar el job.
+      INTEGRATION_API_URL: http://localhost:5000
+      INTEGRATION_COMPANY: pruebas
+      INTEGRATION_ADMIN_EMAIL: admin.apps@trazent.mx
+      INTEGRATION_ADMIN_PASSWORD: Integracion-Apps-2026!
+    steps:
+      - uses: actions/checkout@v4
+      - name: Crear el esquema (migraciones y funciones)
+        working-directory: db
+        run: bash scripts/apply-pending.sh
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Crear la empresa y el administrador de pruebas
+        run: node .github/scripts/seed-integracion-apps.mjs | psql -v ON_ERROR_STOP=1
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Levantar la API real (http://localhost:5000)
+        env:
+          ASPNETCORE_ENVIRONMENT: Development
+          ASPNETCORE_URLS: http://localhost:5000
+          Auth__SigningKey: clave-de-pruebas-de-integracion-web-y-movil-32-bytes
+          Tenants__pruebas__ConnectionString: Host=localhost;Port=5432;Username=postgres;Password=postgres;Database=trazent_apps
+        run: |
+          dotnet build Trazent.Api/Trazent.Api/Trazent.Api.csproj --configuration Release
+          nohup dotnet run --project Trazent.Api/Trazent.Api/Trazent.Api.csproj --configuration Release --no-build --no-launch-profile > api.log 2>&1 &
+          for i in $(seq 1 60); do
+            if curl -fsS http://localhost:5000/health/ready > /dev/null 2>&1; then echo "API lista."; exit 0; fi
+            sleep 2
+          done
+          echo "::error::La API no respondió en 2 minutos."; cat api.log; exit 1
+      - name: Activar Yarn 4 (Corepack)
+        run: |
+          npm install -g corepack
+          corepack enable
+      - name: Instalar dependencias (sin modificar yarn.lock)
+        run: yarn install --immutable
+        env:
+          HUSKY: 0
+      - name: Integración — panel web ↔ API ↔ PostgreSQL
+        run: yarn workspace trazent-web test:integration
+      - name: Integración — app móvil ↔ API ↔ PostgreSQL
+        if: ${{ !cancelled() }}
+        run: yarn workspace trazent-mobile test:integration
+      - name: Registro de la API
+        if: ${{ failure() }}
+        run: cat api.log
+      - name: Publicar resultados
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: apps-integration-results
+          path: |
+            web/test-results/integration-junit.xml
+            mobile/test-results/integration-junit.xml
+
   db:
     needs: changes
     if: needs.changes.outputs.db == 'true'
@@ -274,7 +412,7 @@ jobs:
   # Job final: siempre corre y falla si algún job anterior falló.
   # Los jobs saltados (carpeta sin cambios) no cuentan como fallo.
   ci:
-    needs: [changes, format, web, e2e-web, mobile, api, api-integration, db]
+    needs: [changes, format, web, e2e-web, mobile, api, api-integration, apps-integration, db]
     if: always()
     runs-on: ubuntu-latest
     steps:

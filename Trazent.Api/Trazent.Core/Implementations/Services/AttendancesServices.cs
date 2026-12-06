@@ -18,7 +18,7 @@ public sealed class AttendancesServices : IAttendancesServices
     private readonly IPhotoStorage _photos;
     private readonly IRealtimeNotifier _realtime;
     private readonly TimeZoneInfo _timeZone;
-    private readonly string _timeZoneId;
+    private readonly int _openCheckInHours;
 
     public AttendancesServices(
         IAppDbContext dbContext,
@@ -31,8 +31,8 @@ public sealed class AttendancesServices : IAttendancesServices
         _repositories = repositories;
         _photos = photos;
         _realtime = realtime;
-        _timeZoneId = settings.Value.TimeZone;
-        _timeZone = TimeZoneInfo.FindSystemTimeZoneById(_timeZoneId);
+        _timeZone = TimeZoneInfo.FindSystemTimeZoneById(settings.Value.TimeZone);
+        _openCheckInHours = settings.Value.OpenCheckInHours > 0 ? settings.Value.OpenCheckInHours : 16;
     }
 
     private async Task<ICoreUnitRepositories> GetRepositoriesAsync()
@@ -46,7 +46,7 @@ public sealed class AttendancesServices : IAttendancesServices
     /// <summary>
     /// Registers a check-in/out. Idempotent by clientId: a retry returns the record already stored.
     /// The database enforces D-15 (only sites assigned to the contractor), D-33 (one open check-in at a time,
-    /// per local day in the configured time zone) and computes the geofence.
+    /// a check-in stays open for Attendance:OpenCheckInHours, default 16) and computes the geofence.
     /// </summary>
     public async Task<IResult<Attendance>> RegisterAttendanceAsync(Attendance attendance, Guid companyId)
     {
@@ -68,7 +68,7 @@ public sealed class AttendancesServices : IAttendancesServices
             await _dbContext.ExecuteInTransactionAsync(async () =>
             {
                 _repositories.SetConnection(_dbContext.Connection, _dbContext.Transaction);
-                id = await _repositories.AttendancesRepository.RegisterAttendanceAsync(attendance, _timeZoneId);
+                id = await _repositories.AttendancesRepository.RegisterAttendanceAsync(attendance, _openCheckInHours);
             });
 
             var result = await GetByIdAsync(id, companyId, attendance.User.Id);

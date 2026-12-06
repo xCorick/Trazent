@@ -1,5 +1,6 @@
 export {
   isInside,
+  OPEN_ENTRY_MAX_HOURS,
   movementProblem,
   useCheckIn,
   useLastMovement,

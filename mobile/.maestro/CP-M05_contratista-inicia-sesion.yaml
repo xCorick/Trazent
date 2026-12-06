@@ -1,0 +1,20 @@
+# CP-M05: el contratista inicia sesión (desde cero, sin sesión guardada) y llega a su inicio con sus pestañas.
+appId: mx.trazent.app
+name: 'CP-M05 - el contratista inicia sesión'
+---
+- runFlow: subflows/abrir-app.yaml
+- runFlow:
+    file: subflows/iniciar-sesion.yaml
+    env:
+      CORREO: carlos.ruiz@pruebas.trazent.mx
+      CONTRASENA: Trazent-Pruebas-2026!
+- extendedWaitUntil:
+    visible: 'Hola, Carlos'
+    timeout: 30000
+- scrollUntilVisible:
+    element: 'Mis últimos registros'
+- assertVisible: 'Inicio'
+- assertVisible: 'Asistencia'
+- assertVisible: 'Mis tareas'
+- assertVisible: 'Perfil'
+- takeScreenshot: evidencias/CP-M05_inicio-contratista

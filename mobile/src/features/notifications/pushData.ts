@@ -4,7 +4,8 @@ import { queryKeys } from '@/services/queryKeys';
 
 /** Campo `data` de las notificaciones que manda la API (sección 2 del plan de notificaciones). */
 export interface PushData {
-  type?: 'site_assigned' | 'evidence_reviewed' | 'task_completed' | 'task_assigned' | string;
+  /** `task_due_soon` = recordatorio local de tarea por vencer (features/tasks/reminders.ts). */
+  type?: 'site_assigned' | 'evidence_reviewed' | 'task_completed' | 'task_assigned' | 'task_due_soon' | string;
   siteId?: string;
   taskId?: string;
   evidenceId?: string;
@@ -36,6 +37,7 @@ export function keysForPush({ type, taskId }: PushData): QueryKey[] {
         ? [queryKeys.taskEvidences(taskId), queryKeys.task(taskId), queryKeys.myTasks]
         : [queryKeys.myTasks];
     case 'task_completed':
+    case 'task_due_soon':
       return taskId ? [queryKeys.task(taskId), queryKeys.myTasks] : [queryKeys.myTasks];
     case 'task_assigned':
       return [queryKeys.myTasks];
@@ -52,6 +54,7 @@ export function routeForPush({ type, taskId }: PushData): Href | null {
     case 'evidence_reviewed':
     case 'task_completed':
     case 'task_assigned':
+    case 'task_due_soon':
       return taskId ? { pathname: '/tarea/[taskId]', params: { taskId } } : null;
     default:
       return null;

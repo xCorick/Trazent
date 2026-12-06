@@ -1,0 +1,19 @@
+# CP-M11: el contratista cierra sesión (con confirmación) y vuelve al inicio de sesión.
+appId: mx.trazent.app
+name: 'CP-M11 - cerrar sesión'
+---
+- runFlow: subflows/entrar-como-contratista.yaml
+- tapOn: 'Perfil'
+- scrollUntilVisible:
+    element: 'Cerrar sesión'
+- tapOn: 'Cerrar sesión'
+- assertVisible: '¿Quieres cerrar tu sesión en este teléfono\?'
+# Botón del aviso: está a la derecha de «Cancelar».
+- tapOn:
+    text: '(?i)cerrar sesión'
+    rightOf: '(?i)cancelar'
+- extendedWaitUntil:
+    visible: 'Iniciar sesión'
+    timeout: 10000
+- assertNotVisible: 'Hola, Carlos'
+- takeScreenshot: evidencias/CP-M11_sesion-cerrada

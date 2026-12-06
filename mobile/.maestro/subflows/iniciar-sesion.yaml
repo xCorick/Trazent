@@ -1,0 +1,24 @@
+# Llena el formulario de inicio de sesión. Variables: EMPRESA, CORREO, CONTRASENA.
+# Sin hideKeyboard: en MEmu no hay teclado en pantalla y ese paso equivale a «atrás».
+# Al tocar un campo no hace falta esperar a que la pantalla "se quede quieta" (por defecto Maestro
+# espera hasta ~2 s por toque): waitToSettleTimeoutMs lo acorta y el formulario se llena más rápido.
+appId: mx.trazent.app
+env:
+  EMPRESA: ${EMPRESA || 'pruebas'}
+---
+- tapOn:
+    text: 'mi-empresa'
+    waitToSettleTimeoutMs: 300
+    retryTapIfNoChange: false
+- inputText: ${EMPRESA}
+- tapOn:
+    text: 'nombre@empresa.com'
+    waitToSettleTimeoutMs: 300
+    retryTapIfNoChange: false
+- inputText: ${CORREO}
+- tapOn:
+    text: '••••••••'
+    waitToSettleTimeoutMs: 300
+    retryTapIfNoChange: false
+- inputText: ${CONTRASENA}
+- tapOn: 'Iniciar sesión'

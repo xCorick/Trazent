@@ -1,0 +1,30 @@
+# CP-M08: con el GPS del teléfono, la app indica si el contratista está dentro o fuera de la
+# geocerca del sitio. Maestro fija la ubicación del Android: primero en Obra Centro
+# (29.0892, -110.9613; radio 120 m) y luego a ~1 km.
+appId: mx.trazent.app
+name: 'CP-M08 - vista previa de la geocerca con GPS'
+---
+- runFlow: subflows/entrar-como-contratista.yaml
+- setLocation:
+    latitude: 29.0892
+    longitude: -110.9613
+- tapOn: 'Asistencia'
+- extendedWaitUntil:
+    visible: 'Registrar asistencia'
+    timeout: 15000
+- tapOn: 'Obra Centro'
+- scrollUntilVisible:
+    element: 'Obtener mi ubicación'
+- tapOn: 'Obtener mi ubicación'
+- extendedWaitUntil:
+    visible: 'Dentro de geocerca'
+    timeout: 30000
+- takeScreenshot: evidencias/CP-M08_dentro-de-geocerca
+- setLocation:
+    latitude: 29.0982
+    longitude: -110.9613
+- tapOn: 'Volver a obtener ubicación'
+- extendedWaitUntil:
+    visible: 'Fuera de geocerca'
+    timeout: 30000
+- takeScreenshot: evidencias/CP-M08_fuera-de-geocerca

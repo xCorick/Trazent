@@ -1,0 +1,20 @@
+# CP-M07: abre la primera tarea REAL de su lista «Por hacer» y ve su detalle y la sección para
+# subir evidencia.
+appId: mx.trazent.app
+name: 'CP-M07 - detalle de una tarea'
+---
+- runFlow: subflows/entrar-como-contratista.yaml
+- tapOn: 'Mis tareas'
+- extendedWaitUntil:
+    visible: 'Por hacer \(\d+\)'
+    timeout: 15000
+- tapOn:
+    text: 'Obra Centro'
+    index: 0
+- extendedWaitUntil:
+    visible: 'Subir evidencia'
+    timeout: 15000
+- assertVisible: 'Pendiente'
+- assertVisible: 'Obra Centro'
+- assertVisible: 'Tomar foto de la evidencia'
+- takeScreenshot: evidencias/CP-M07_detalle-tarea

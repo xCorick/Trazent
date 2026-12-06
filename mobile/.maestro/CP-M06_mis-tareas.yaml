@@ -1,0 +1,17 @@
+# CP-M06: el contratista ve las tareas REALES que le asignaron desde el panel web, separadas en
+# «Por hacer» y «Terminadas». Se revisa la parte de arriba de la lista (sin desplazarse por toda,
+# que crece con cada tarea que le asignan).
+appId: mx.trazent.app
+name: 'CP-M06 - mis tareas'
+---
+- runFlow: subflows/entrar-como-contratista.yaml
+- tapOn: 'Mis tareas'
+- extendedWaitUntil:
+    visible: 'Por hacer \(\d+\)'
+    timeout: 15000
+- assertVisible: 'Obra Centro'
+- assertVisible: 'Pendiente'
+- takeScreenshot: evidencias/CP-M06_tareas-por-hacer
+- tapOn: 'Terminadas'
+- assertNotVisible: 'Pendiente'
+- takeScreenshot: evidencias/CP-M06_tareas-terminadas

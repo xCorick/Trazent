@@ -1,0 +1,15 @@
+# CP-M03: el formulario valida los campos antes de llamar a la API.
+appId: mx.trazent.app
+name: 'CP-M03 - validación del formulario'
+---
+- runFlow: subflows/abrir-app.yaml
+- tapOn: 'Iniciar sesión'
+- assertVisible: 'Escribe el código de tu empresa, tu correo y tu contraseña\.'
+- runFlow:
+    file: subflows/iniciar-sesion.yaml
+    env:
+      EMPRESA: 'ab' # 2 caracteres: formato inválido (mínimo 3)
+      CORREO: carlos.ruiz@pruebas.trazent.mx
+      CONTRASENA: cualquiera
+- assertVisible: 'El código de empresa solo lleva minúsculas, números y guiones \(3 a 40 caracteres\)\.'
+- takeScreenshot: evidencias/CP-M03_validacion

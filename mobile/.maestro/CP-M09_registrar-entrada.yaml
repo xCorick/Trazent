@@ -1,0 +1,45 @@
+# CP-M09: registra una entrada REAL: sitio, foto con la cámara y ubicación por GPS.
+# Requiere que la API tenga Cloudinary configurado (la foto se sube ahí y la API la valida).
+# La foto se toma con la app de cámara del emulador; en otro Android el botón puede cambiar.
+appId: mx.trazent.app
+name: 'CP-M09 - registrar entrada con foto y ubicación'
+tags:
+  - camara
+  - cloudinary
+---
+- runFlow: subflows/entrar-como-contratista.yaml
+- setLocation:
+    latitude: 29.0892
+    longitude: -110.9613
+- tapOn: 'Asistencia'
+- extendedWaitUntil:
+    visible: 'Registrar asistencia'
+    timeout: 10000
+- tapOn: 'Obra Centro'
+- tapOn: 'Tomar foto de asistencia'
+# Cámara del emulador: botón para tomar la foto y botón para confirmarla.
+- extendedWaitUntil:
+    visible:
+      id: '.*shutter_button'
+    timeout: 15000
+- tapOn:
+    id: '.*shutter_button'
+- extendedWaitUntil:
+    visible:
+      id: '.*done_button'
+    timeout: 15000
+- tapOn:
+    id: '.*done_button'
+- scrollUntilVisible:
+    element: 'Obtener mi ubicación'
+- tapOn: 'Obtener mi ubicación'
+- extendedWaitUntil:
+    visible: 'Dentro de geocerca'
+    timeout: 10000
+- tapOn: 'Registrar entrada en Obra Centro'
+- extendedWaitUntil:
+    visible: 'Entrada registrada'
+    timeout: 15000
+- takeScreenshot: evidencias/CP-M09_entrada-registrada
+- tapOn: 'Volver al inicio'
+- assertVisible: 'Mis últimos registros'

@@ -1,0 +1,11 @@
+# CP-M01: sin sesión, la app abre en la pantalla de inicio de sesión.
+appId: mx.trazent.app
+name: 'CP-M01 - la app abre en el inicio de sesión'
+---
+- runFlow: subflows/abrir-app.yaml
+- assertVisible: 'Trazent'
+- assertVisible: 'Código de empresa'
+- assertVisible: 'Correo electrónico'
+- assertVisible: 'Contraseña'
+- assertVisible: '¿Eres administrador o supervisor\? Usa el panel web\.'
+- takeScreenshot: evidencias/CP-M01_inicio-de-sesion

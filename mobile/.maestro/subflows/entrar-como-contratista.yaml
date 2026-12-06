@@ -1,0 +1,31 @@
+# Deja la app en el inicio de un contratista REAL de la base de pruebas (Carlos Ruiz).
+# Para ahorrar tiempo reusa la sesión: si al abrir la app Carlos ya está dentro (lo dejó así la
+# prueba anterior), no vuelve a iniciar sesión. Si no hay sesión, abre la app desde cero e inicia
+# sesión con sus credenciales reales. El inicio de sesión completo lo prueba CP-M05.
+appId: mx.trazent.app
+env:
+  EMPRESA: ${EMPRESA || 'pruebas'}
+  CONTRATISTA_CORREO: ${CONTRATISTA_CORREO || 'carlos.ruiz@pruebas.trazent.mx'}
+  CONTRATISTA_CLAVE: ${CONTRATISTA_CLAVE || 'Trazent-Pruebas-2026!'}
+---
+- launchApp:
+    permissions:
+      all: allow
+- extendedWaitUntil:
+    visible: 'Hola, Carlos|Iniciar sesión'
+    timeout: 60000
+# Lee cuál de los dos textos está en pantalla (es instantáneo; una condición "notVisible" tarda segundos).
+- copyTextFrom: 'Hola, Carlos|Iniciar sesión'
+- runFlow:
+    when:
+      true: ${maestro.copiedText != 'Hola, Carlos'}
+    commands:
+      - runFlow: abrir-app.yaml
+      - runFlow:
+          file: iniciar-sesion.yaml
+          env:
+            CORREO: ${CONTRATISTA_CORREO}
+            CONTRASENA: ${CONTRATISTA_CLAVE}
+      - extendedWaitUntil:
+          visible: 'Hola, Carlos'
+          timeout: 30000

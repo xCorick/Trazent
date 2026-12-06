@@ -2,6 +2,7 @@ import NetInfo from '@react-native-community/netinfo';
 import { useQueryClient } from '@tanstack/react-query';
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
+import { cancelAllReminders } from '@/device/reminders';
 import { authService, deviceService } from '@/services';
 import { ApiError } from '@/services/apiError';
 import { companyStorage } from '@/services/companyStorage';
@@ -42,6 +43,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   useEffect(
     () =>
       apiSession.onExpired(() => {
+        void cancelAllReminders().catch(() => undefined);
         queryClient.clear();
         setMustChangePassword(false);
         setUser(null);
@@ -115,6 +117,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     } catch {
       // Sin red también se puede cerrar sesión en el teléfono.
     } finally {
+      // Los recordatorios de tareas eran de este usuario: no deben llegarle al siguiente.
+      await cancelAllReminders().catch(() => undefined);
       await tokenStorage.clear();
       queryClient.clear();
       setMustChangePassword(false);

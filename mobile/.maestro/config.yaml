@@ -1,0 +1,8 @@
+# Pruebas de SISTEMA de la app móvil con Maestro (https://maestro.dev), con DATOS REALES.
+# Abren la app en un Android (MEmu, emulador o celular) y la usan como una persona. La app habla
+# con la API real, que usa PostgreSQL; los datos los crea scripts/pruebas/sembrar-datos.mjs.
+# Ejecutar desde mobile/ (con la API local y el APK de pruebas instalado):  yarn test:e2e
+flows:
+  - 'CP-M*.yaml'
+executionOrder:
+  continueOnFailure: true

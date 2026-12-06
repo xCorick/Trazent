@@ -1,0 +1,16 @@
+# Abre la app desde cero (sin sesión ni datos guardados) y con los permisos ya concedidos,
+# para que no aparezcan los avisos del sistema de cámara, ubicación y notificaciones.
+#
+# Usa el APK de pruebas instalado en el Android (mx.trazent.app), compilado con
+# EXPO_PUBLIC_USE_MOCKS=false y EXPO_PUBLIC_API_URL=http://127.0.0.1:5000: habla con la API real
+# de la PC a través de `adb reverse tcp:5000 tcp:5000`.
+# (Expo Go no sirve: desde el SDK 53 no trae notificaciones push y la app se cierra al entrar.)
+appId: mx.trazent.app
+---
+- launchApp:
+    clearState: true
+    permissions:
+      all: allow
+- extendedWaitUntil:
+    visible: 'Iniciar sesión'
+    timeout: 90000

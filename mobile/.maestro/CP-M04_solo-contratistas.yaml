@@ -1,0 +1,14 @@
+# CP-M04: un supervisor no puede usar la app (es solo para contratistas).
+appId: mx.trazent.app
+name: 'CP-M04 - la app es solo para contratistas'
+---
+- runFlow: subflows/abrir-app.yaml
+- runFlow:
+    file: subflows/iniciar-sesion.yaml
+    env:
+      CORREO: laura.mendez@pruebas.trazent.mx
+      CONTRASENA: Trazent-Pruebas-2026!
+- extendedWaitUntil:
+    visible: 'Esta app es para contratistas. Administradores y supervisores usan el panel web\.'
+    timeout: 10000
+- takeScreenshot: evidencias/CP-M04_solo-contratistas

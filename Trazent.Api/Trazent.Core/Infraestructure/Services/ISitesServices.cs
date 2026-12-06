@@ -13,7 +13,7 @@ namespace Trazent.Core.Infraestructure.Services
         Task<IResult<Sites>> UpdateSiteAsync(Sites site);
         Task<IResult<Sites>> ChangeSiteStatusByIdAsync(Guid id);
         Task<IResult<List<SiteAssignments>>> GetSiteAssignmentsBySiteAsync(Guid siteId, Guid? companyId = null);
-        Task<IResult<string>> AssignUserToSiteAsync(Guid siteId, Guid userId, Guid assignedById, Guid? companyId = null);
-        Task<IResult<string>> UnassignUserFromSiteAsync(Guid siteId, Guid userId, Guid? companyId = null);
+        Task<IResult<bool>> AssignUserToSiteAsync(Guid siteId, Guid userId, Guid assignedById, Guid? companyId = null);
+        Task<IResult<bool>> UnassignUserFromSiteAsync(Guid siteId, Guid userId, Guid? companyId = null);
     }
 }

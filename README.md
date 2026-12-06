@@ -10,6 +10,18 @@ Plataforma para gestionar asistencias, tareas y evidencias de contratistas exter
 | `Trazent.Api/` | API GraphQL (ASP.NET Core 10 + GraphQL.AspNet + Npgsql, funciones de PostgreSQL) | María G. Cobos Camacho         |
 | `db/`          | Migraciones y funciones de PostgreSQL 17                                         | María G. Cobos Camacho         |
 
+**En línea:**
+
+| Qué                      | Dónde                                                                                                                 |
+| ------------------------ | --------------------------------------------------------------------------------------------------------------------- |
+| Panel web (PWA)          | https://trazent-nu.vercel.app (Vercel)                                                                                |
+| API GraphQL              | https://trazent.onrender.com (Render; base de datos en Neon)                                                          |
+| App móvil (APK, Android) | [Descarga en expo.dev](https://expo.dev/accounts/corick/projects/trazent/builds/228d18b0-fd13-46be-bd6e-768529fe8649) |
+
+Cuenta de demostración de la app móvil en línea: código de empresa `demo`, `contratista@trazent.mx` / `Contra1234`.
+La API está en el plan gratuito de Render: la primera petición puede tardar alrededor de un minuto mientras se
+reactiva.
+
 ---
 
 ## 1. Qué instalar
@@ -41,7 +53,7 @@ terminal; `psql --version` debe responder.
 ## 2. Clonar e instalar
 
 ```bash
-git clone <url-del-repositorio> Trazent
+git clone https://github.com/xCorick/Trazent.git Trazent
 cd Trazent
 yarn install
 ```
@@ -85,8 +97,18 @@ npx eas-cli@latest build --profile development --platform android   # instala el
 yarn dev:mobile
 ```
 
-Cuenta de demostración: `contratista@trazent.mx` / `demo1234`. En un **teléfono físico**, `localhost` es el propio
-teléfono: en `mobile/.env` usa la IP de tu computadora. Más detalles en [`mobile/README.md`](mobile/README.md).
+Cuenta de demostración con datos simulados: `contratista@trazent.mx` / `demo1234`. En un **teléfono físico**,
+`localhost` es el propio teléfono: en `mobile/.env` usa la IP de tu computadora.
+
+**APK para distribuir** (usa la API de Render, no necesita la computadora):
+
+```bash
+cd mobile                                              # desde mobile/, nunca desde la raíz
+npx eas-cli@latest build -p android --profile preview  # genera el enlace y el QR de descarga
+```
+
+Instalación en el teléfono, permisos de la app (qué pide, por qué y qué pasa si se niegan), Play Protect y problemas
+comunes: [`mobile/README.md`](mobile/README.md).
 
 ### 3.3 Base de datos (`db/`)
 
@@ -180,6 +202,8 @@ recién publicadas. Sube siempre `yarn.lock`; el CI instala con `--immutable`.
 | El CI falla en `yarn install --immutable`         | Corre `yarn install` en local y sube el `yarn.lock` actualizado              |
 | `psql: command not found`                         | Agrega la carpeta `bin` de PostgreSQL al `Path`                              |
 | La app móvil se cierra al abrir cámara o GPS      | Estás en Expo Go: usa el development build (sección 3.2)                     |
+| El APK no se instala o Play Protect lo bloquea    | Ver «Instalar en un teléfono» en [`mobile/README.md`](mobile/README.md)      |
+| EAS pide un _Android application id_ nuevo        | Estás en la raíz: corre el build desde `mobile/`                             |
 | El teléfono no conecta con la API                 | Usa la IP de tu computadora y corre la API con `--urls http://0.0.0.0:57930` |
 | El navegador bloquea las llamadas a la API (CORS) | Agrega `http://localhost:5173` a `Cors:AllowedOrigins` en `appsettings.json` |
 | El hook de commit no corre                        | Después de `git init`, corre `yarn husky`                                    |

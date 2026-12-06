@@ -85,7 +85,8 @@ public sealed class TasksController : AppControllerBase
             CreatedById = userId,
             Title = input.Title.Trim(),
             Description = string.IsNullOrWhiteSpace(input.Description) ? null : input.Description.Trim(),
-            DueAt = dueAt
+            DueAt = dueAt,
+            ClientId = input.ClientId
         };
 
         return ValidateInputModel(() => _services.CreateTaskAsync(task).MapAsync(Resolve));

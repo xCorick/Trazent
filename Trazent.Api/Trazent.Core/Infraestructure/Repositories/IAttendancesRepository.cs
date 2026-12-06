@@ -6,7 +6,7 @@ namespace Trazent.Core.Infraestructure.Repositories
     public interface IAttendancesRepository : IRepositoryBase
     {
         /// <summary>Registers the attendance; a repeated client_id returns the existing record id.</summary>
-        Task<Guid> RegisterAttendanceAsync(Attendance attendance);
+        Task<Guid> RegisterAttendanceAsync(Attendance attendance, int openCheckInHours);
 
         Task<List<Attendance>> GetAttendancesByCompanyAsync(
             Guid companyId, DateTime? from = null, DateTime? to = null, Guid? siteId = null, Guid? userId = null);

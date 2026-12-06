@@ -14,10 +14,16 @@ namespace Trazent.Core.Implementations.Services
         private readonly IAppDbContext _dbContext;
         private readonly ICoreUnitRepositories _repositories;
 
-        public TasksServices(IAppDbContext dbContext, ICoreUnitRepositories repositories)
+        private readonly IPushNotifier _push;
+        private readonly IRealtimeNotifier _realtime;
+
+        public TasksServices(
+            IAppDbContext dbContext, ICoreUnitRepositories repositories, IPushNotifier push, IRealtimeNotifier realtime)
         {
             _dbContext = dbContext;
             _repositories = repositories;
+            _push = push;
+            _realtime = realtime;
         }
 
         private async Task<ICoreUnitRepositories> GetRepositoriesAsync()
@@ -28,15 +34,25 @@ namespace Trazent.Core.Implementations.Services
         }
 
         #region CreateTaskAsync
+        /// <summary>
+        /// Creates a task. Idempotent by clientId (when the panel sends it): a retry returns the task already
+        /// created, before any validation and without notifying again.
+        /// </summary>
         public async Task<IResult<Tasks>> CreateTaskAsync(Tasks task)
         {
             if (string.IsNullOrWhiteSpace(task.Title))
                 return Failure<Tasks>(ErrorCodes.BadUserInput, "Title is required.");
+            if (task.ClientId == Guid.Empty)
+                return Failure<Tasks>(ErrorCodes.BadUserInput, "Invalid clientId.");
 
             try
             {
                 var repositories = await GetRepositoriesAsync();
                 var companyId = task.Company.Id;
+
+                if (task.ClientId is Guid clientId
+                    && await repositories.TasksRepository.GetTaskIdByClientIdAsync(clientId, companyId) is Guid existingId)
+                    return await GetTaskByIdAsync(existingId, companyId);
 
                 var site = await repositories.SitesRepository.GetSiteByIdAsync(task.Site.Id, companyId);
                 if (site is null)
@@ -51,13 +67,26 @@ namespace Trazent.Core.Implementations.Services
                     return Failure<Tasks>(ErrorCodes.BadUserInput, "A task can only be assigned to an active contractor.");
 
                 Guid id = Guid.Empty;
+                var isDuplicate = false;
                 await _dbContext.ExecuteInTransactionAsync(async () =>
                 {
                     _repositories.SetConnection(_dbContext.Connection, _dbContext.Transaction);
-                    id = await _repositories.TasksRepository.CreateTaskAsync(task);
+                    (id, isDuplicate) = await _repositories.TasksRepository.CreateTaskAsync(task);
                 });
 
-                return await GetTaskByIdAsync(id, companyId);
+                // A duplicate here means the same request arrived twice at once; the first one already notified.
+                var result = await GetTaskByIdAsync(id, companyId);
+                if (result.Data is { } created && !isDuplicate)
+                {
+                    await _realtime.ToUserAndStaffAsync(created.AssignedToId, new RealtimeEvent(
+                        RealtimeEntities.Task, RealtimeActions.Created, id,
+                        SiteId: created.Site?.Id ?? site.Id, UserId: created.AssignedToId));
+                    await _push.NotifyUserAsync(created.AssignedToId, new PushMessage(
+                        "New task",
+                        $"{created.Title} at {created.Site?.Name ?? site.Name}.",
+                        new Dictionary<string, string> { ["type"] = "task_assigned", ["taskId"] = id.ToString() }));
+                }
+                return result;
             }
             catch (ApiException ex) { return Result.Failed<Tasks>(ex.ToError()); }
         }
@@ -121,13 +150,34 @@ namespace Trazent.Core.Implementations.Services
                 if (current is null)
                     return Failure<Tasks>(ErrorCodes.NotFound, "Task not found.");
 
+                // D-31: a task is completed only with at least one approved evidence.
+                if (status == TaskStatusTypeEnum.COMPLETED)
+                {
+                    var evidences = await repositories.EvidencesRepository.GetEvidencesByTaskAsync(id, companyId);
+                    if (!evidences.Any(e => e.ReviewStatus == ReviewStatusTypeEnum.APPROVED))
+                        return Failure<Tasks>(ErrorCodes.BadUserInput, "The task needs at least one approved evidence.");
+                }
+
                 await _dbContext.ExecuteInTransactionAsync(async () =>
                 {
                     _repositories.SetConnection(_dbContext.Connection, _dbContext.Transaction);
                     await _repositories.TasksRepository.ChangeTaskStatusAsync(id, companyId, changedById, status);
                 });
 
-                return await GetTaskByIdAsync(id, companyId);
+                var result = await GetTaskByIdAsync(id, companyId);
+                if (result.Data is { } updated)
+                    await _realtime.ToUserAndStaffAsync(updated.AssignedToId, new RealtimeEvent(
+                        RealtimeEntities.Task, RealtimeActions.StatusChanged, id,
+                        SiteId: updated.Site?.Id, UserId: updated.AssignedToId));
+
+                if (result.Data is { } changed
+                    && status == TaskStatusTypeEnum.COMPLETED
+                    && current.Status != TaskStatusTypeEnum.COMPLETED)
+                    await _push.NotifyUserAsync(changed.AssignedToId, new PushMessage(
+                        "Task completed",
+                        $"{changed.Title} was marked as completed.",
+                        new Dictionary<string, string> { ["type"] = "task_completed", ["taskId"] = id.ToString() }));
+                return result;
             }
             catch (ApiException ex) { return Result.Failed<Tasks>(ex.ToError()); }
         }

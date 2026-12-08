@@ -69,6 +69,17 @@ El formato (Prettier), Husky, lint-staged y el CI se configuran en la raíz del 
 
 Todo esto vive en `src/services` (`session.ts`, `graphql.ts`, `transport.ts`) y `src/context/AuthContext.tsx`.
 
+## Sin conexión (PWA)
+
+- **Interfaz:** el service worker (`vite-plugin-pwa`) guarda HTML, JS, CSS, íconos, tipografía y las fotos ya vistas de
+  Cloudinary. El panel abre aunque no haya red.
+- **Datos:** la API es `POST /graphql` y esas respuestas no las guarda el service worker. La caché de TanStack Query
+  (inicio, tareas, sitios y geocercas, evidencias, usuarios, asistencias del día) se copia a `localStorage` cada vez
+  que cambia y se restaura al abrir el panel (`src/features/offline/queryCache.ts`). Sin red se ven los últimos datos
+  cargados; al volver la red cada pantalla los actualiza.
+- La copia es de una empresa y un usuario, dura hasta 7 días y se borra al cerrar sesión. No incluye reportes.
+- **Tareas creadas sin conexión:** van a una cola local y se envían al volver la red (`src/features/offline/outbox.ts`).
+
 ## Modo simulado
 
 Con `VITE_USE_MOCKS=true` el panel usa `src/mocks` y no llama a la API. Solo acepta la empresa `demo` y estas cuentas,

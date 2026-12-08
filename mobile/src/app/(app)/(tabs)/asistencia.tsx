@@ -56,6 +56,9 @@ export default function AttendanceScreen() {
   const [position, setPosition] = useState<DevicePosition | null>(null);
   const [locating, setLocating] = useState(false);
   const [result, setResult] = useState<CheckInResult | null>(null);
+  // Tipo del registro que se acaba de hacer. No sirve `type`: se recalcula en cuanto el registro
+  // cuenta (tras una entrada, `type` pasa a salida) y el mensaje saldría al revés.
+  const [resultType, setResultType] = useState<AttendanceType>(AttendanceType.CheckIn);
 
   // Regla: una sola entrada abierta a la vez, y su salida en el mismo sitio (la misma geocerca).
   const { openEntry: lastOpenEntry } = useOpenEntry();
@@ -136,6 +139,7 @@ export default function AttendanceScreen() {
         isMocked: position.isMocked,
         photoUri: photo,
       });
+      setResultType(type);
       setResult(response);
     } catch (error) {
       Alert.alert('No se pudo registrar', errorMessage(error));
@@ -143,7 +147,7 @@ export default function AttendanceScreen() {
   };
 
   if (result) {
-    const isCheckIn = type === AttendanceType.CheckIn;
+    const isCheckIn = resultType === AttendanceType.CheckIn;
     return (
       <Screen>
         <View style={styles.result}>

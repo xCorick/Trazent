@@ -61,7 +61,10 @@
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
     "lint:fix": "eslint . --fix",
-    "test": "vitest run"
+    "test": "vitest run",
+    "test:integration": "vitest run --config vitest.integration.config.ts",
+    "test:e2e": "maestro test .maestro --format junit --output test-results/e2e-junit.xml --test-output-dir test-results/maestro",
+    "test:e2e:memu": "adb connect 127.0.0.1:21503 && adb -s 127.0.0.1:21503 reverse tcp:5000 tcp:5000 && maestro --device 127.0.0.1:21503 test .maestro --exclude-tags sin-red,camara --format junit --output test-results/e2e-junit.xml --test-output-dir test-results/maestro"
   },
   "private": true
 }

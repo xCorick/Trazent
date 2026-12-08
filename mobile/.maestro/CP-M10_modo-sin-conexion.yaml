@@ -1,0 +1,26 @@
+# CP-M10: sin señal (modo avión REAL del Android), la app lo indica y ofrece guardar los
+# registros en el teléfono para enviarlos después.
+appId: mx.trazent.app
+name: 'CP-M10 - modo sin conexión'
+# En MEmu no se puede: adb se conecta por la red del Android y el modo avión también lo corta.
+# Corre en un emulador de Android Studio o en un celular por USB; en MEmu: --exclude-tags sin-red
+tags:
+  - sin-red
+---
+- runFlow: subflows/entrar-como-contratista.yaml
+- tapOn: 'Perfil'
+- assertVisible: 'En línea'
+- setAirplaneMode: enabled
+- extendedWaitUntil:
+    visible: 'Sin conexión'
+    timeout: 20000
+- takeScreenshot: evidencias/CP-M10_perfil-sin-conexion
+- tapOn: 'Asistencia'
+- scrollUntilVisible:
+    element: 'Guardar sin conexión'
+- takeScreenshot: evidencias/CP-M10_asistencia-sin-conexion
+- setAirplaneMode: disabled
+- tapOn: 'Perfil'
+- extendedWaitUntil:
+    visible: 'En línea'
+    timeout: 20000

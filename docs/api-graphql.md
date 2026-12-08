@@ -154,8 +154,8 @@ input LoginInput {
   password: String!
 }
 input ChangePasswordInput {
-  currentPassword: String!
-  newPassword: String!
+  current: String! # contraseña actual (la temporal, en el primer inicio)
+  new: String! # nueva contraseña, mínimo 8 caracteres
 }
 
 input UpdateCompanyInput {

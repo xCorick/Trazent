@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState } 
 import type { ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { authService } from '@/features/auth';
+import { clearQueryCache } from '@/features/offline';
 import { ApiError } from '@/services/apiError';
 import { mocksEnabled } from '@/services/mode';
 import { session } from '@/services/session';
@@ -39,12 +40,13 @@ function storedState(): AuthState {
   return { user: stored.user, companyCode: stored.companyCode, mustChangePassword: stored.mustChangePassword };
 }
 
-/** Borra las copias de catálogos que se guardan para trabajar sin conexión (features/catalogs). */
+/** Borra las copias de catálogos y de consultas que se guardan para trabajar sin conexión (features/offline). */
 function clearCatalogSnapshots() {
   try {
     Object.keys(localStorage)
       .filter((key) => key.startsWith('trazent.cache.'))
       .forEach((key) => localStorage.removeItem(key));
+    clearQueryCache(localStorage);
   } catch {
     // Sin almacenamiento disponible no hay nada que borrar.
   }
@@ -87,7 +89,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (cancelled) return;
         // Sin red se conserva la sesión guardada; cualquier otro error significa que ya no es válida.
         if (error instanceof ApiError && error.code === 'NETWORK') setState(storedState());
-        else tokenStorage.clear();
+        else {
+          tokenStorage.clear();
+          queryClient.clear();
+          clearCatalogSnapshots();
+        }
       })
       .finally(() => {
         if (!cancelled) setRestoring(false);
@@ -95,13 +101,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [queryClient]);
 
   // Si una renovación falla a mitad del trabajo, la sesión termina y las rutas protegidas mandan al login.
   useEffect(
     () =>
       session.onExpired(() => {
         queryClient.clear();
+        clearCatalogSnapshots();
         setState(signedOut);
       }),
     [queryClient],

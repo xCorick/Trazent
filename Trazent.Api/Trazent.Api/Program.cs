@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.IdentityModel.Tokens;
 using Trazent.Api.DataAccess;
+using Trazent.Api.GraphQL;
 using Trazent.Api.GraphQL.Mapping;
 using Trazent.Api.Middleware;
 using Trazent.Api.Observability;
@@ -112,8 +113,15 @@ builder.Services.AddOpenApi();
 
 
 // Add GraphQL
+SchemaOptions? graphQLOptions = null;
 builder.Services
-    .AddGraphQL(option => option.AddAssembly(typeof(Program).Assembly));
+    .AddGraphQL(option =>
+    {
+        option.AddAssembly(typeof(Program).Assembly);
+        graphQLOptions = option;
+    })
+    .UseContractInputErrors(graphQLOptions
+        ?? throw new InvalidOperationException("GraphQL options were not configured."));
 
 var app = builder.Build();
 

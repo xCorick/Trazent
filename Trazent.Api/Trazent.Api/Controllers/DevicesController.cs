@@ -41,7 +41,7 @@ public sealed class DevicesController : AppControllerBase
         if (!TryGetUserId(out var userId))
             return Unauthenticated();
         if (!ModelState.IsValid)
-            return Task.FromResult(BadRequest(ModelState));
+            return Task.FromResult(InvalidInput());
 
         return _services.UnregisterTokenAsync(userId, token).MapAsync(ResolveBoolean);
     }

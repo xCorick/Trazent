@@ -26,7 +26,7 @@ namespace Trazent.Api.Controllers
                     return Error(TrazentErrorCodes.Forbidden, TrazentErrorCodes.Forbidden);
 
                 if (!ModelState.IsValid)
-                    return BadRequest(ModelState);
+                    return InvalidInput();
 
                 return func();
             }
@@ -37,9 +37,23 @@ namespace Trazent.Api.Controllers
                     return Error(TrazentErrorCodes.Forbidden, TrazentErrorCodes.Forbidden);
 
                 if (!ModelState.IsValid)
-                    return BadRequest(ModelState);
+                    return InvalidInput();
 
                 return await func();
+            }
+
+            /// <summary>
+            /// A failed input validation ([Required], [MaxLength]…) as the contract's BAD_USER_INPUT, with the first
+            /// validation message. GraphQL.AspNet's BadRequest(ModelState) answers MODEL_VALIDATION_ERROR instead.
+            /// </summary>
+            protected IGraphActionResult InvalidInput()
+            {
+                var message = ModelState.Values
+                    .SelectMany(entry => entry.Errors)
+                    .Select(error => error.ErrorMessage)
+                    .FirstOrDefault(text => !string.IsNullOrWhiteSpace(text))
+                    ?? "Invalid input.";
+                return Error(message, TrazentErrorCodes.BadUserInput);
             }
 
         /// <summary>
